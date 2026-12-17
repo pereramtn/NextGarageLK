@@ -58,13 +58,36 @@ const providerSchema = new mongoose.Schema(
             type: String
         }],
 
+        isPhoneVerified: {
+            type: Boolean,
+            default: false
+        },
+
         verificationStatus: {
             type: String,
             enum: ["pending", "approved", "rejected"],
             default: "pending"
         },
 
-        isPhoneVerified: {
+        documentStatus: {
+            type: String,
+            enum: ["not_submitted", "submitted", "approved", "rejected"],
+            default: "not_submitted"
+        },
+
+        documents: {
+            nicFront: String,
+            nicBack: String,
+            garagePhoto: String,
+            businessDocument: String
+        },
+
+        rejectionReason: {
+            type: String,
+            default: ""
+        },
+
+        isVerified: {
             type: Boolean,
             default: false
         },
@@ -79,17 +102,18 @@ const providerSchema = new mongoose.Schema(
             default: false
         },
 
-        isVerified: {
-            type: Boolean,
-            default: false
-        }
+        approvedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User"
+        },
+
+        approvedAt: Date
     },
     {
         timestamps: true
     }
 );
 
-// Geospatial index for nearest provider search
 providerSchema.index({
     location: "2dsphere"
 });

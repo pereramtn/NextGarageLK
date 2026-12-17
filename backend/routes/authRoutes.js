@@ -4,28 +4,32 @@ const express = require("express");
 const router = express.Router();
 
 const {
-    registerProvider,
-    login,
-    getMyProfile
-} = require("../controllers/authController");
+    getPendingProviders,
+    approveProvider,
+    rejectProvider
+} = require("../controllers/adminController");
 
 const {
     protect,
     authorizeRoles
 } = require("../middleware/authMiddleware");
 
-// Provider registration
-router.post("/provider/register", registerProvider);
+// Check imported functions
+console.log("Admin controller:", {
+    getPendingProviders: typeof getPendingProviders,
+    approveProvider: typeof approveProvider,
+    rejectProvider: typeof rejectProvider,
+    protect: typeof protect,
+    authorizeRoles: typeof authorizeRoles
+});
 
-// Login
-router.post("/login", login);
+// Admin-only routes
+router.use(protect, authorizeRoles("admin"));
 
-// Get logged-in account
-router.get(
-    "/me",
-    protect,
-    authorizeRoles("provider", "customer", "admin"),
-    getMyProfile
-);
+router.get("/providers/pending", getPendingProviders);
+
+router.patch("/providers/:id/approve", approveProvider);
+
+router.patch("/providers/:id/reject", rejectProvider);
 
 module.exports = router;
