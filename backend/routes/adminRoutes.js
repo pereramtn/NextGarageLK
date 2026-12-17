@@ -6,7 +6,9 @@ const router = express.Router();
 const {
     getPendingProviders,
     approveProvider,
-    rejectProvider
+    rejectProvider,
+    suspendProvider,
+    restoreProvider
 } = require("../controllers/adminController");
 
 const {
@@ -30,6 +32,17 @@ router.patch(
 router.patch(
     "/providers/:id/reject",
     rejectProvider
+);
+// Temporarily suspend provider
+router.patch(
+    "/providers/:id/suspend",
+    suspendProvider
+);
+
+// Restore provider access
+router.patch(
+    "/providers/:id/restore",
+    restoreProvider
 );
 
 module.exports = router;

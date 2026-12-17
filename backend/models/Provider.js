@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const providerSchema = new mongoose.Schema(
     {
+        // Basic provider details
         name: {
             type: String,
             required: true,
@@ -12,7 +13,8 @@ const providerSchema = new mongoose.Schema(
         phone: {
             type: String,
             required: true,
-            unique: true
+            unique: true,
+            trim: true
         },
 
         email: {
@@ -32,16 +34,20 @@ const providerSchema = new mongoose.Schema(
             default: "provider"
         },
 
+        // Garage / Business details
         businessName: {
             type: String,
-            required: true
+            required: true,
+            trim: true
         },
 
         businessAddress: {
             type: String,
-            required: true
+            required: true,
+            trim: true
         },
 
+        // Provider location (GeoJSON)
         location: {
             type: {
                 type: String,
@@ -54,32 +60,60 @@ const providerSchema = new mongoose.Schema(
             }
         },
 
-        vehicleTypes: [{
-            type: String
-        }],
+        // Supported vehicle types
+        vehicleTypes: [
+            {
+                type: String,
+                trim: true
+            }
+        ],
 
+        // Phone verification
         isPhoneVerified: {
             type: Boolean,
             default: false
         },
 
+        // Admin verification
         verificationStatus: {
             type: String,
             enum: ["pending", "approved", "rejected"],
             default: "pending"
         },
 
+        // Document verification
         documentStatus: {
             type: String,
-            enum: ["not_submitted", "submitted", "approved", "rejected"],
+            enum: [
+                "not_submitted",
+                "submitted",
+                "approved",
+                "rejected"
+            ],
             default: "not_submitted"
         },
 
+        // Uploaded verification documents
         documents: {
-            nicFront: String,
-            nicBack: String,
-            garagePhoto: String,
-            businessDocument: String
+            nicFront: {
+                type: String,
+                default: null
+            },
+
+            nicBack: {
+                type: String,
+                default: null
+            },
+
+            garagePhoto: {
+                type: String,
+                default: null
+            },
+
+            businessDocument: {
+                type: String,
+                default: null
+            }
         },
 
         rejectionReason: {
@@ -87,33 +121,70 @@ const providerSchema = new mongoose.Schema(
             default: ""
         },
 
+        // Overall verification status
         isVerified: {
             type: Boolean,
             default: false
         },
 
+        // Provider-controlled availability
+        // true = Available for customer bookings
+        // false = Not currently accepting bookings
         isActive: {
             type: Boolean,
             default: false
         },
 
+        // Admin-controlled access permission
+        // allowed = Provider can use the system
+        // suspended = Temporarily suspended by admin
+        adminAccessStatus: {
+            type: String,
+            enum: ["allowed", "suspended"],
+            default: "allowed"
+        },
+
+        // Temporary suspension details
+        suspensionReason: {
+            type: String,
+            default: ""
+        },
+
+        suspendedAt: {
+            type: Date,
+            default: null
+        },
+
+        suspendedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        // Permanent blocking by admin
         isBlocked: {
             type: Boolean,
             default: false
         },
 
+        // Admin approval details
         approvedBy: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User"
+            ref: "User",
+            default: null
         },
 
-        approvedAt: Date
+        approvedAt: {
+            type: Date,
+            default: null
+        }
     },
     {
         timestamps: true
     }
 );
 
+// Geospatial index for finding nearby providers
 providerSchema.index({
     location: "2dsphere"
 });
