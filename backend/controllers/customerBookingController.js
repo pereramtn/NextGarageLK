@@ -6,6 +6,7 @@ const Booking = require("../models/Booking");
 
 const generateBookingNumber = () => {
     const date = new Date();
+
     const datePart = [
         date.getFullYear(),
         String(date.getMonth() + 1).padStart(2, "0"),
@@ -106,7 +107,6 @@ const createBooking = async (req, res) => {
             });
         }
 
-        // Check provider eligibility at booking creation time
         const provider = await Provider.findOne({
             _id: providerId,
             isPhoneVerified: true,
@@ -125,7 +125,6 @@ const createBooking = async (req, res) => {
             });
         }
 
-        // Check that the selected vehicle is supported
         const supportedVehicle = provider.vehicleTypes.some(
             type => type.toLowerCase() === vehicleType.trim().toLowerCase()
         );
@@ -137,7 +136,6 @@ const createBooking = async (req, res) => {
             });
         }
 
-        // Service selection is optional
         let selectedService = null;
 
         if (serviceId) {
@@ -210,7 +208,12 @@ const checkBookingStatus = async (req, res) => {
     try {
         const { bookingNumber, customerPhone } = req.query;
 
-        if (!bookingNumber || !customerPhone) {
+        if (
+            typeof bookingNumber !== "string" ||
+            typeof customerPhone !== "string" ||
+            !bookingNumber.trim() ||
+            !customerPhone.trim()
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Booking number and customer phone are required."
@@ -243,8 +246,18 @@ const checkBookingStatus = async (req, res) => {
                 issueDescription: booking.issueDescription,
                 status: booking.status,
                 rejectionReason: booking.rejectionReason,
+
+                // STEP 07 price information
+                finalPrice: booking.finalPrice,
+                priceSubmittedAt: booking.priceSubmittedAt,
+                priceConfirmedAt: booking.priceConfirmedAt,
+                priceDisputedAt: booking.priceDisputedAt,
+                priceDisputeReason: booking.priceDisputeReason,
+
                 createdAt: booking.createdAt,
                 providerResponseAt: booking.providerResponseAt,
+                serviceStartedAt: booking.serviceStartedAt,
+                serviceFinishedAt: booking.serviceFinishedAt,
                 completedAt: booking.completedAt
             }
         });
@@ -258,7 +271,158 @@ const checkBookingStatus = async (req, res) => {
     }
 };
 
+// Customer confirms the final service price
+const confirmBookingPrice = async (req, res) => {
+    try {
+        const { bookingNumber, customerPhone } = req.body;
+
+        if (
+            typeof bookingNumber !== "string" ||
+            typeof customerPhone !== "string" ||
+            !bookingNumber.trim() ||
+            !customerPhone.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Booking number and customer phone are required."
+            });
+        }
+
+        const now = new Date();
+
+        const booking = await Booking.findOneAndUpdate(
+            {
+                bookingNumber: bookingNumber.trim().toUpperCase(),
+                customerPhone: customerPhone.trim(),
+                status: "awaiting_price_confirmation",
+                finalPrice: { $ne: null },
+                priceSubmittedAt: { $ne: null }
+            },
+            {
+                $set: {
+                    status: "completed",
+                    priceConfirmedAt: now,
+                    completedAt: now
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            return res.status(400).json({
+                success: false,
+                message: "Booking not found, price not submitted, or booking is no longer awaiting confirmation."
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Price confirmed. Your booking has been completed successfully.",
+            booking: {
+                bookingNumber: booking.bookingNumber,
+                finalPrice: booking.finalPrice,
+                status: booking.status,
+                priceConfirmedAt: booking.priceConfirmedAt,
+                completedAt: booking.completedAt
+            }
+        });
+
+    } catch (error) {
+        console.error("Confirm booking price error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to confirm booking price.",
+            error: error.message
+        });
+    }
+};
+
+// Customer disputes the final service price
+const disputeBookingPrice = async (req, res) => {
+    try {
+        const { bookingNumber, customerPhone, reason } = req.body;
+
+        if (
+            typeof bookingNumber !== "string" ||
+            typeof customerPhone !== "string" ||
+            typeof reason !== "string" ||
+            !bookingNumber.trim() ||
+            !customerPhone.trim() ||
+            !reason.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Booking number, customer phone and dispute reason are required."
+            });
+        }
+
+        if (reason.trim().length > 500) {
+            return res.status(400).json({
+                success: false,
+                message: "Dispute reason cannot exceed 500 characters."
+            });
+        }
+
+        const now = new Date();
+
+        const booking = await Booking.findOneAndUpdate(
+            {
+                bookingNumber: bookingNumber.trim().toUpperCase(),
+                customerPhone: customerPhone.trim(),
+                status: "awaiting_price_confirmation",
+                finalPrice: { $ne: null },
+                priceSubmittedAt: { $ne: null }
+            },
+            {
+                $set: {
+                    status: "price_disputed",
+                    priceDisputedAt: now,
+                    priceDisputeReason: reason.trim()
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            return res.status(400).json({
+                success: false,
+                message: "Booking not found, price not submitted, or booking is no longer awaiting confirmation."
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Your price dispute has been submitted successfully.",
+            booking: {
+                bookingNumber: booking.bookingNumber,
+                finalPrice: booking.finalPrice,
+                status: booking.status,
+                priceDisputedAt: booking.priceDisputedAt,
+                priceDisputeReason: booking.priceDisputeReason
+            }
+        });
+
+    } catch (error) {
+        console.error("Dispute booking price error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to submit price dispute.",
+            error: error.message
+        });
+    }
+};
+
 module.exports = {
     createBooking,
-    checkBookingStatus
+    checkBookingStatus,
+    confirmBookingPrice,
+    disputeBookingPrice
 };

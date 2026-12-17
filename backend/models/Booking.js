@@ -70,6 +70,7 @@ const bookingSchema = new mongoose.Schema(
             default: ""
         },
 
+        // Booking lifecycle
         status: {
             type: String,
             enum: [
@@ -77,6 +78,8 @@ const bookingSchema = new mongoose.Schema(
                 "accepted",
                 "rejected",
                 "in_progress",
+                "awaiting_price_confirmation",
+                "price_disputed",
                 "completed",
                 "cancelled"
             ],
@@ -90,6 +93,46 @@ const bookingSchema = new mongoose.Schema(
 
         rejectionReason: {
             type: String,
+            default: ""
+        },
+
+        // Service progress timestamps
+        serviceStartedAt: {
+            type: Date,
+            default: null
+        },
+
+        serviceFinishedAt: {
+            type: Date,
+            default: null
+        },
+
+        // Final service price
+        finalPrice: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+
+        priceSubmittedAt: {
+            type: Date,
+            default: null
+        },
+
+        // Customer price confirmation
+        priceConfirmedAt: {
+            type: Date,
+            default: null
+        },
+
+        priceDisputedAt: {
+            type: Date,
+            default: null
+        },
+
+        priceDisputeReason: {
+            type: String,
+            trim: true,
             default: ""
         },
 

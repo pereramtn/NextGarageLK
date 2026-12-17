@@ -60,7 +60,6 @@ const acceptBooking = async (req, res) => {
             });
         }
 
-        // Atomic update prevents accepting the same request twice
         const booking = await Booking.findOneAndUpdate(
             {
                 _id: req.params.id,
@@ -86,7 +85,6 @@ const acceptBooking = async (req, res) => {
             });
         }
 
-        // Recheck provider access after the booking update
         const stillEligible = await getEligibleProvider(req.user.id);
 
         if (!stillEligible) {
@@ -187,8 +185,133 @@ const rejectBooking = async (req, res) => {
     }
 };
 
+// Start service
+const startService = async (req, res) => {
+    try {
+        const provider = await getEligibleProvider(req.user.id);
+
+        if (!provider) {
+            return res.status(403).json({
+                success: false,
+                message: "Your provider account is not eligible."
+            });
+        }
+
+        const booking = await Booking.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                provider: provider._id,
+                status: "accepted"
+            },
+            {
+                $set: {
+                    status: "in_progress",
+                    serviceStartedAt: new Date()
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: "Accepted booking not found or service already started."
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Service started successfully.",
+            booking
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// Submit final service price
+const submitFinalPrice = async (req, res) => {
+    try {
+        const provider = await getEligibleProvider(req.user.id);
+
+        if (!provider) {
+            return res.status(403).json({
+                success: false,
+                message: "Your provider account is not eligible."
+            });
+        }
+
+        const finalPrice = Number(req.body.finalPrice);
+
+        if (
+            req.body.finalPrice === undefined ||
+            req.body.finalPrice === null ||
+            req.body.finalPrice === "" ||
+            !Number.isFinite(finalPrice) ||
+            finalPrice < 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid final price (zero or greater)."
+            });
+        }
+
+        const now = new Date();
+
+        const booking = await Booking.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                provider: provider._id,
+                status: "in_progress",
+                finalPrice: null,
+                priceSubmittedAt: null
+            },
+            {
+                $set: {
+                    status: "awaiting_price_confirmation",
+                    finalPrice,
+                    priceSubmittedAt: now,
+                    serviceFinishedAt: now
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: "In-progress booking not found or final price already submitted."
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Final price submitted. Waiting for customer confirmation.",
+            booking
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
 module.exports = {
     getProviderBookings,
     acceptBooking,
-    rejectBooking
+    rejectBooking,
+    startService,
+    submitFinalPrice
 };

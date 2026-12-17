@@ -8,15 +8,20 @@ const {
 
 const {
     createBooking,
-    checkBookingStatus
+    checkBookingStatus,
+    confirmBookingPrice,
+    disputeBookingPrice
 } = require("../controllers/customerBookingController");
 
-// Public customer booking routes
-router.post("/bookings", createBooking);
+// Nearby provider search
+router.get("/providers/nearby", searchNearbyProviders);
 
+// Customer booking
+router.post("/bookings", createBooking);
 router.get("/bookings/status", checkBookingStatus);
 
-// Public customer search - no login required
-router.get("/providers/nearby", searchNearbyProviders);
+// STEP 07 - Customer price confirmation
+router.patch("/bookings/confirm-price", confirmBookingPrice);
+router.patch("/bookings/dispute-price", disputeBookingPrice);
 
 module.exports = router;

@@ -8,9 +8,11 @@ const {
 } = require("../middleware/authMiddleware");
 
 const {
-    getProviderBookings,
+     getProviderBookings,
     acceptBooking,
-    rejectBooking
+    rejectBooking,
+    startService,
+    submitFinalPrice
 } = require("../controllers/providerBookingController");
 
 router.use(protect, authorizeRoles("provider"));
@@ -23,5 +25,10 @@ router.patch("/:id/accept", acceptBooking);
 
 // Reject booking
 router.patch("/:id/reject", rejectBooking);
+
+// STEP 07 - Service progress
+router.patch("/:id/start", startService);
+
+router.patch("/:id/submit-price", submitFinalPrice);
 
 module.exports = router;
