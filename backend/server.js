@@ -9,6 +9,7 @@ const verificationRoutes = require("./routes/verificationRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const providerRoutes = require("./routes/providerRoutes");
 const providerManagementRoutes = require("./routes/providerManagementRoutes");
+const customerRoutes = require("./routes/customerRoutes");
 
 // Load environment variables
 dotenv.config();
@@ -25,6 +26,7 @@ app.use("/api/verification", verificationRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/provider", providerRoutes);
 app.use("/api/provider", providerManagementRoutes);
+app.use("/api/customer", customerRoutes);
 
 
 // Test route
