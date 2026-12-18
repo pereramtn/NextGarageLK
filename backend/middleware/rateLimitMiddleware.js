@@ -1,5 +1,5 @@
 
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 
 // General API protection
 const generalLimiter = rateLimit({
