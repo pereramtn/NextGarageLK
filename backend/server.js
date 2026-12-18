@@ -23,6 +23,10 @@ const {
     customerProtect
 } = require("./middleware/customerAuthMiddleware");
 
+const {
+    generalLimiter
+} = require("./middleware/rateLimitMiddleware");
+
 // Load environment variables
 dotenv.config();
 
@@ -35,6 +39,9 @@ app.use(express.urlencoded({
     extended: true,
     limit: "10mb"
 }));
+
+// General API rate limiting
+app.use("/api", generalLimiter);
 
 // Serve provider profile and garage images only
 const providerImagesPath = path.join(

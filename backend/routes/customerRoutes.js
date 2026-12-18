@@ -32,6 +32,10 @@ const {
     customerProtect
 } = require("../middleware/customerAuthMiddleware");
 
+const {
+    bookingLimiter
+} = require("../middleware/rateLimitMiddleware");
+
 // Review Controller
 const {
     createReview,
@@ -39,9 +43,7 @@ const {
 } = require("../controllers/reviewController");
 
 
-// ======================================
 // PUBLIC CUSTOMER ROUTES
-// ======================================
 
 // Search nearby service providers
 router.get(
@@ -52,6 +54,7 @@ router.get(
 // Create booking (guest booking)
 router.post(
     "/bookings",
+    bookingLimiter,
     createBooking
 );
 
@@ -62,9 +65,7 @@ router.get(
 );
 
 
-// ======================================
 // PROTECTED CUSTOMER ROUTES
-// ======================================
 
 // Booking history
 router.get(
@@ -109,9 +110,7 @@ router.patch(
 );
 
 
-// ======================================
 // CUSTOMER REVIEW ROUTES
-// ======================================
 
 // Submit review
 router.post(
@@ -121,9 +120,7 @@ router.post(
 );
 
 
-// ======================================
 // CUSTOMER PROVIDER REPORT ROUTES
-// ======================================
 
 // Submit provider report
 router.post(

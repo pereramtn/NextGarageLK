@@ -14,13 +14,17 @@ const {
     authorizeRoles
 } = require("../middleware/authMiddleware");
 
+const {
+    authLimiter
+} = require("../middleware/rateLimitMiddleware");
+
 // Public routes
 
 // Provider registration
-router.post("/register", registerProvider);
+router.post("/register", authLimiter, registerProvider);
 
 // Login - Admin and Provider
-router.post("/login", login);
+router.post("/login", authLimiter, login);
 
 // Protected routes
 

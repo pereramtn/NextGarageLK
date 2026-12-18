@@ -6,12 +6,24 @@ const {
     verifyCustomerOTP
 } = require("../controllers/customerOTPController");
 
+const {
+    otpLimiter
+} = require("../middleware/rateLimitMiddleware");
+
 const router = express.Router();
 
 // Send customer OTP
-router.post("/send", sendCustomerOTP);
+router.post(
+    "/send",
+    otpLimiter,
+    sendCustomerOTP
+);
 
 // Verify customer OTP
-router.post("/verify", verifyCustomerOTP);
+router.post(
+    "/verify",
+    otpLimiter,
+    verifyCustomerOTP
+);
 
 module.exports = router;

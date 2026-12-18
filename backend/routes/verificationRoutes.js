@@ -12,13 +12,17 @@ const {
 const { protect, authorizeRoles } =
     require("../middleware/authMiddleware");
 
+    const {
+    otpLimiter
+} = require("../middleware/rateLimitMiddleware");
+
 const upload = require("../middleware/uploadMiddleware");
 
 // Request OTP
-router.post("/send-otp", sendOTP);
+router.post("/send-otp", otpLimiter, sendOTP);
 
 // Verify OTP
-router.post("/verify-otp", verifyOTP);
+router.post("/verify-otp", otpLimiter, verifyOTP);
 
 // Upload documents
 router.post(
