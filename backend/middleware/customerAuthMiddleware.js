@@ -22,6 +22,12 @@ const customerProtect = (req, res, next) => {
             });
         }
 
+        if (!process.env.JWT_SECRET) {
+    return res.status(500).json({
+        success: false,
+        message: "Authentication configuration error."
+    });
+} 
         // Verify JWT
         const decoded = jwt.verify(
             token,

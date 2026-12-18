@@ -270,7 +270,8 @@ exports.registerProvider = async (req, res) => {
 };
 
 
-// LOGIN - USER / PROVIDER / ADMIN
+
+// LOGIN - ADMIN / PROVIDER
 exports.login = async (req, res) => {
     try {
         const { phone, password } = req.body;
@@ -295,20 +296,21 @@ exports.login = async (req, res) => {
 
         const normalizedPhone = phone.trim();
 
-        // Find user/admin account first
+        // Find admin account first
         let account = await User.findOne({
-            phone: normalizedPhone
+            phone: normalizedPhone,
+            role: "admin"
         }).select("+password");
 
-        let accountType = "user";
+        let role = "admin";
 
-        // If not found, check provider account
+        // If not an admin, check provider account
         if (!account) {
             account = await Provider.findOne({
                 phone: normalizedPhone
             }).select("+password");
 
-            accountType = "provider";
+            role = "provider";
         }
 
         // Account not found
@@ -338,18 +340,6 @@ exports.login = async (req, res) => {
             });
         }
 
-        // Determine account role
-        const role = accountType === "provider"
-            ? "provider"
-            : account.role;
-
-        if (!["admin", "user", "customer", "provider"].includes(role)) {
-            return res.status(403).json({
-                success: false,
-                message: "Account role is not authorized."
-            });
-        }
-
         // Generate JWT
         const token = generateToken(
             account._id.toString(),
@@ -360,22 +350,19 @@ exports.login = async (req, res) => {
             success: true,
             message: "Login successful.",
             token,
-
             account: {
                 id: account._id,
                 name: account.name,
                 phone: account.phone,
                 role,
-
-                verificationStatus:
-                    accountType === "provider"
-                        ? account.verificationStatus
-                        : undefined,
-
-                isActive:
-                    accountType === "provider"
-                        ? account.isActive
-                        : undefined
+                ...(role === "provider" && {
+                    verificationStatus: account.verificationStatus,
+                    documentStatus: account.documentStatus,
+                    isPhoneVerified: account.isPhoneVerified,
+                    isVerified: account.isVerified,
+                    isActive: account.isActive,
+                    adminAccessStatus: account.adminAccessStatus
+                })
             }
         });
 

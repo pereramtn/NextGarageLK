@@ -18,10 +18,12 @@ const providerSchema = new mongoose.Schema(
         },
 
         email: {
-            type: String,
-            lowercase: true,
-            trim: true
-        },
+    type: String,
+    lowercase: true,
+    trim: true,
+    sparse: true,
+    unique: true
+},
 
         password: {
             type: String,
@@ -30,9 +32,10 @@ const providerSchema = new mongoose.Schema(
         },
 
         role: {
-            type: String,
-            default: "provider"
-        },
+    type: String,
+    enum: ["provider"],
+    default: "provider"
+},
 
         // Garage / Business details
         businessName: {

@@ -49,7 +49,7 @@ exports.sendCustomerOTP = async (req, res) => {
         // Resend restriction: 60 seconds
         if (
             existingOTP &&
-            Date.now() - existingOTP.createdAt.getTime() < 60000
+            Date.now() - existingOTP.updatedAt.getTime() < 60000
         ) {
             return res.status(429).json({
                 success: false,
