@@ -3,6 +3,8 @@ const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
 const path = require("path");
+const multer = require("multer");
+const mongoose = require("mongoose");
 
 const connectDB = require("./config/db");
 
@@ -26,10 +28,13 @@ dotenv.config();
 
 const app = express();
 
-// Middleware
+// General middleware
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({
+    extended: true,
+    limit: "10mb"
+}));
 
 // Serve provider profile and garage images only
 const providerImagesPath = path.join(
@@ -76,7 +81,7 @@ app.use("/api/provider/notifications", notificationRoutes);
 app.use("/api/customer/otp", customerOTPRoutes);
 
 
-// Test route for customer authentication
+// Customer authentication test route
 app.get(
     "/api/customer/auth-test",
     customerProtect,
@@ -89,7 +94,7 @@ app.get(
     }
 );
 
-// Test route
+// Root route
 app.get("/", (req, res) => {
     res.status(200).json({
         success: true,
@@ -107,7 +112,7 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// Handle 404 routes
+// Handle unknown routes
 app.use((req, res) => {
     res.status(404).json({
         success: false,
@@ -117,18 +122,82 @@ app.use((req, res) => {
 
 // Global error handler
 app.use((error, req, res, next) => {
+
     console.error("Server error:", error);
 
-    if (error instanceof require("multer").MulterError) {
-        return res.status(400).json({
+    // If response has already started, delegate to Express
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    let statusCode = 500;
+    let message = "Internal server error.";
+
+    // Multer upload errors
+    if (error instanceof multer.MulterError) {
+        statusCode = 400;
+        message = error.message;
+    }
+
+    // Invalid image file type
+    else if (
+        error.message &&
+        error.message.includes("Only JPG, PNG and WEBP images are allowed")
+    ) {
+        statusCode = 400;
+        message = error.message;
+    }
+
+    // Invalid MongoDB ObjectId
+    else if (error instanceof mongoose.Error.CastError) {
+        statusCode = 400;
+        message = "Invalid resource ID.";
+    }
+
+    // MongoDB duplicate key error
+    else if (error.code === 11000) {
+        statusCode = 409;
+        message = "A record with this information already exists.";
+    }
+
+    // MongoDB validation error
+    else if (error instanceof mongoose.Error.ValidationError) {
+        statusCode = 400;
+        message = "Submitted data failed validation.";
+    }
+
+    // JWT errors
+    else if (
+        error.name === "JsonWebTokenError" ||
+        error.name === "TokenExpiredError"
+    ) {
+        statusCode = 401;
+        message = "Invalid or expired authentication token.";
+    }
+
+    // Explicit client errors
+    else if (
+        Number.isInteger(error.status) &&
+        error.status >= 400 &&
+        error.status < 500
+    ) {
+        statusCode = error.status;
+        message = error.message || "Request could not be processed.";
+    }
+
+    // Development-only debugging details
+    if (process.env.NODE_ENV === "development") {
+        return res.status(statusCode).json({
             success: false,
-            message: error.message
+            message,
+            error: error.message,
+            stack: error.stack
         });
     }
 
-    return res.status(error.status || 500).json({
+    return res.status(statusCode).json({
         success: false,
-        message: error.message || "Internal server error."
+        message
     });
 });
 

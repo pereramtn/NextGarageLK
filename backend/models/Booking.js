@@ -9,6 +9,11 @@ const bookingSchema = new mongoose.Schema(
             unique: true,
             index: true
         },
+        idempotencyKey: {
+            type: String,
+            trim: true,
+            default: undefined
+        },
 
         provider: {
             type: mongoose.Schema.Types.ObjectId,
@@ -163,5 +168,10 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.index({ provider: 1, bookingNumber: 1 });
 bookingSchema.index({ provider: 1, customerName: 1 });
 bookingSchema.index({ provider: 1, vehicleType: 1, createdAt: -1 });
+
+bookingSchema.index(
+    { idempotencyKey: 1 },
+    { unique: true, sparse: true }
+);
 
 module.exports = mongoose.model("Booking", bookingSchema);

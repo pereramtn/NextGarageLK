@@ -49,6 +49,24 @@ const createBooking = async (req, res) => {
             locationAddress
         } = req.body;
 
+        // Read optional idempotency key from request header
+const idempotencyKey = req.headers["idempotency-key"];
+
+if (
+    idempotencyKey !== undefined &&
+    (
+        typeof idempotencyKey !== "string" ||
+        idempotencyKey.length < 8 ||
+        idempotencyKey.length > 128 ||
+        !/^[a-zA-Z0-9_-]+$/.test(idempotencyKey)
+    )
+) {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid idempotency key."
+    });
+}
+
         if (
             !providerId ||
             !customerName ||
@@ -65,16 +83,20 @@ const createBooking = async (req, res) => {
         }
 
         if (
-            typeof customerName !== "string" ||
-            typeof customerPhone !== "string" ||
-            typeof vehicleType !== "string" ||
-            typeof issueDescription !== "string"
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid booking details."
-            });
-        }
+    typeof customerName !== "string" ||
+    typeof customerPhone !== "string" ||
+    typeof vehicleType !== "string" ||
+    typeof issueDescription !== "string" ||
+    (vehicleNumber !== undefined && vehicleNumber !== null &&
+        typeof vehicleNumber !== "string") ||
+    (locationAddress !== undefined && locationAddress !== null &&
+        typeof locationAddress !== "string")
+) {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid booking details."
+    });
+}
 
         if (
             !customerName.trim() ||
@@ -83,6 +105,8 @@ const createBooking = async (req, res) => {
             !issueDescription.trim() ||
             customerName.trim().length > 100 ||
             customerPhone.trim().length > 20 ||
+            vehicleNumber?.trim().length > 30 ||
+locationAddress?.trim().length > 250 ||
             issueDescription.trim().length > 1000
         ) {
             return res.status(400).json({
@@ -178,23 +202,20 @@ const createBooking = async (req, res) => {
         }
 
         const booking = await Booking.create({
-            bookingNumber: generateBookingNumber(),
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+    bookingNumber: generateBookingNumber(),
             provider: provider._id,
             service: selectedService ? selectedService._id : null,
             customerName: customerName.trim(),
             customerPhone: customerPhone.trim(),
             vehicleType: vehicleType.trim(),
-            vehicleNumber: vehicleNumber
-                ? String(vehicleNumber).trim()
-                : "",
+            vehicleNumber: vehicleNumber?.trim() || "",
             issueDescription: issueDescription.trim(),
             customerLocation: {
                 type: "Point",
                 coordinates: [lng, lat]
             },
-            locationAddress: locationAddress
-                ? String(locationAddress).trim()
-                : ""
+            locationAddress: locationAddress?.trim() || ""
         });
 
         // Notify provider
@@ -217,15 +238,51 @@ const createBooking = async (req, res) => {
                 createdAt: booking.createdAt
             }
         });
+} catch (error) {
+    console.error("Create booking error:", error);
 
-    } catch (error) {
-        console.error("Create booking error:", error);
+    // Handle repeated booking requests
+    if (
+        error.code === 11000 &&
+        error.keyPattern &&
+        error.keyPattern.idempotencyKey
+    ) {
+        const idempotencyKey = req.headers["idempotency-key"];
 
-        return res.status(500).json({
+        const existingBooking = await Booking.findOne({
+            idempotencyKey,
+            customerPhone:
+                typeof req.body.customerPhone === "string"
+                    ? req.body.customerPhone.trim()
+                    : ""
+        }).populate("provider", "businessName");
+
+        if (existingBooking) {
+            return res.status(200).json({
+                success: true,
+                message: "This booking request has already been submitted.",
+                duplicate: true,
+                booking: {
+                    bookingNumber: existingBooking.bookingNumber,
+                    customerName: existingBooking.customerName,
+                    provider: existingBooking.provider?.businessName || "",
+                    status: existingBooking.status,
+                    createdAt: existingBooking.createdAt
+                }
+            });
+        }
+
+        return res.status(409).json({
             success: false,
-            message: "Unable to create booking."
+            message: "This idempotency key has already been used."
         });
     }
+
+    return res.status(500).json({
+        success: false,
+        message: "Unable to create booking."
+    });
+}
 };
 
 
@@ -669,17 +726,25 @@ const cancelBooking = async (req, res) => {
         const { bookingNumber, reason } = req.body;
         const customerPhone = req.customer.phone;
 
-        if (!bookingNumber || !reason || !reason.trim()) {
+        if (
+            typeof bookingNumber !== "string" ||
+            typeof reason !== "string" ||
+            !bookingNumber.trim() ||
+            !reason.trim()
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Booking number and cancellation reason are required."
+                message: "Valid booking number and cancellation reason are required."
             });
         }
 
-        if (reason.trim().length > 500) {
+        if (
+            bookingNumber.trim().length > 50 ||
+            reason.trim().length > 500
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Cancellation reason cannot exceed 500 characters."
+                message: "Booking number or cancellation reason exceeds the allowed length."
             });
         }
 

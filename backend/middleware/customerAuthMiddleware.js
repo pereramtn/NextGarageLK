@@ -3,46 +3,66 @@ const jwt = require("jsonwebtoken");
 
 const customerProtect = (req, res, next) => {
     try {
-        let token;
+        const authHeader = req.headers.authorization;
 
-        if (
-            req.headers.authorization &&
-            req.headers.authorization.startsWith("Bearer ")
-        ) {
-            token = req.headers.authorization.split(" ")[1];
-        }
-
-        if (!token) {
+        // Check Authorization header
+        if (!authHeader || !authHeader.startsWith("Bearer ")) {
             return res.status(401).json({
                 success: false,
                 message: "Access denied. Customer authentication required."
             });
         }
 
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-        );
+        const token = authHeader.split(" ")[1];
 
-        // Only customer tokens are allowed
-        if (decoded.role !== "customer" || !decoded.id) {
-            return res.status(403).json({
+        if (!token) {
+            return res.status(401).json({
                 success: false,
-                message: "Access denied. Customer account required."
+                message: "Authentication token is missing."
             });
         }
 
+        // Verify JWT
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET,
+            {
+                algorithms: ["HS256"]
+            }
+        );
+
+        // Check customer role
+        if (
+            decoded.role !== "customer" ||
+            typeof decoded.id !== "string" ||
+            !decoded.id.trim()
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. Customer authentication required."
+            });
+        }
+
+        // Attach authenticated customer information
         req.customer = {
             phone: decoded.id,
-            role: decoded.role
+            role: "customer"
         };
 
         next();
 
     } catch (error) {
+
+        if (error.name === "TokenExpiredError") {
+            return res.status(401).json({
+                success: false,
+                message: "Customer session has expired. Please verify your phone number again."
+            });
+        }
+
         return res.status(401).json({
             success: false,
-            message: "Invalid or expired customer token."
+            message: "Invalid customer authentication token."
         });
     }
 };

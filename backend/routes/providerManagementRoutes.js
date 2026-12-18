@@ -2,13 +2,19 @@
 const express = require("express");
 const router = express.Router();
 
+// Authentication middleware
 const {
     protect,
     authorizeRoles
 } = require("../middleware/authMiddleware");
 
-const imageUpload = require("../middleware/imageUploadMiddleware");
+// Image upload middleware
+const {
+    imageUpload,
+    validateUploadedImages
+} = require("../middleware/imageUploadMiddleware");
 
+// Provider management controllers
 const {
     getProviderProfile,
     updateProviderProfile,
@@ -17,12 +23,14 @@ const {
     getProviderAvailability
 } = require("../controllers/providerManagementController");
 
+// Provider image controllers
 const {
     uploadProviderImages,
     deleteProfileImage,
     deleteGarageImage
 } = require("../controllers/providerImageController");
 
+// Service controllers
 const {
     addService,
     getMyServices,
@@ -30,40 +38,92 @@ const {
     deleteService
 } = require("../controllers/serviceController");
 
-// Delete provider profile image
-router.delete("/images/profile", deleteProfileImage);
 
-// Delete a garage image
-router.delete("/images/garage/:imageName", deleteGarageImage);
+// PROVIDER AUTHENTICATION
+// All routes below require provider login
 
-// All routes require provider authentication
 router.use(protect, authorizeRoles("provider"));
 
-// Provider profile
+
+// PROVIDER PROFILE
+
 router.get("/profile", getProviderProfile);
+
 router.patch("/profile", updateProviderProfile);
 
-// Provider profile and garage images
+
+// PROFILE AND GARAGE IMAGE MANAGEMENT
+
+// Upload profile and garage images
 router.post(
     "/images",
     imageUpload.fields([
         { name: "profileImage", maxCount: 1 },
         { name: "garageImages", maxCount: 2 }
     ]),
+    validateUploadedImages,
     uploadProviderImages
 );
 
-// Garage location
-router.patch("/location", updateProviderLocation);
+// Delete profile image
+router.delete(
+    "/images/profile",
+    deleteProfileImage
+);
 
-// Provider availability
-router.get("/availability", getProviderAvailability);
-router.patch("/availability", updateProviderAvailability);
+// Delete individual garage image
+router.delete(
+    "/images/garage/:imageName",
+    deleteGarageImage
+);
 
-// Service management
-router.post("/services", addService);
-router.get("/services", getMyServices);
-router.patch("/services/:id", updateService);
-router.delete("/services/:id", deleteService);
+
+// GARAGE LOCATION
+
+router.patch(
+    "/location",
+    updateProviderLocation
+);
+
+
+// PROVIDER AVAILABILITY
+
+router.get(
+    "/availability",
+    getProviderAvailability
+);
+
+router.patch(
+    "/availability",
+    updateProviderAvailability
+);
+
+
+// SERVICE MANAGEMENT
+
+// Add service
+router.post(
+    "/services",
+    addService
+);
+
+// Get provider services
+router.get(
+    "/services",
+    getMyServices
+);
+
+// Update service
+router.patch(
+    "/services/:id",
+    updateService
+);
+
+// Delete service
+router.delete(
+    "/services/:id",
+    deleteService
+);
+
 
 module.exports = router;
