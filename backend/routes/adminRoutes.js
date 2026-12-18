@@ -26,6 +26,18 @@ const {
     updateWalletSettings
 } = require("../controllers/adminWalletSettingsController");
 
+const {
+    getCommissionSummary,
+    getMonthlyCommissionReport,
+    getProviderCommissionReport
+} = require("../controllers/adminCommissionController");
+
+router.get("/commission/summary", getCommissionSummary);
+
+router.get("/commission/monthly", getMonthlyCommissionReport);
+
+router.get("/commission/providers", getProviderCommissionReport);
+
 router.get("/wallet/settings", getWalletSettings);
 
 router.patch("/wallet/settings", updateWalletSettings);
