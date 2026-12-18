@@ -11,46 +11,57 @@ const createAdmin = async () => {
     try {
         await mongoose.connect(process.env.MONGO_URI);
 
-        const existingAdmin = await User.findOne({
-            role: "admin"
-        });
+        console.log("MongoDB connected.");
 
-        if (existingAdmin) {
-            console.log("An admin account already exists.");
-            return;
+        if (
+            !process.env.ADMIN_PASSWORD ||
+            !process.env.ADMIN_PHONE ||
+            !process.env.ADMIN_EMAIL
+        ) {
+            throw new Error("Admin environment variables are missing.");
         }
+
+        const phone = process.env.ADMIN_PHONE.trim();
 
         const hashedPassword = await bcrypt.hash(
             process.env.ADMIN_PASSWORD,
             12
         );
 
-        await User.create({
-            name: "Next Garage Admin",
-            phone: process.env.ADMIN_PHONE,
-            email: process.env.ADMIN_EMAIL,
-            password: hashedPassword,
-            role: "admin",
-            isPhoneVerified: true
+        const existingAdmin = await User.findOne({
+            role: "admin"
         });
 
-        console.log("Admin account created successfully.");
+        if (existingAdmin) {
+            existingAdmin.name = "Next Garage Admin";
+            existingAdmin.phone = phone;
+            existingAdmin.email = process.env.ADMIN_EMAIL.trim().toLowerCase();
+            existingAdmin.password = hashedPassword;
+            existingAdmin.isPhoneVerified = true;
+
+            await existingAdmin.save();
+
+            console.log("Existing admin account updated successfully.");
+        } else {
+            await User.create({
+                name: "Next Garage Admin",
+                phone,
+                email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
+                password: hashedPassword,
+                role: "admin",
+                isPhoneVerified: true
+            });
+
+            console.log("Admin account created successfully.");
+        }
 
     } catch (error) {
-        console.error("Admin creation failed:", error.message);
+        console.error("Admin setup failed:", error.message);
 
     } finally {
         await mongoose.disconnect();
+        process.exit(0);
     }
 };
-
-if (
-    !process.env.ADMIN_PASSWORD ||
-    !process.env.ADMIN_PHONE ||
-    !process.env.ADMIN_EMAIL
-) {
-    console.error("Admin environment variables are required.");
-    process.exit(1);
-}
 
 createAdmin();

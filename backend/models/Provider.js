@@ -192,6 +192,26 @@ const providerSchema = new mongoose.Schema(
             default: 0,
             min: 0
         },
+
+        // Provider wallet
+walletBalance: {
+    type: Number,
+    default: 0
+},
+
+// Total commission deducted from provider wallet
+totalCommissionPaid: {
+    type: Number,
+    default: 0,
+    min: 0
+},
+
+// Total verified wallet top-ups
+totalWalletTopUps: {
+    type: Number,
+    default: 0,
+    min: 0
+},
     },
 
 

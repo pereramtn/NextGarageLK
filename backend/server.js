@@ -11,6 +11,7 @@ const providerRoutes = require("./routes/providerRoutes");
 const providerManagementRoutes = require("./routes/providerManagementRoutes");
 const customerRoutes = require("./routes/customerRoutes");
 const providerBookingRoutes = require("./routes/providerBookingRoutes");
+const walletRoutes = require("./routes/walletRoutes");
 
 // Load environment variables
 dotenv.config();
@@ -29,6 +30,7 @@ app.use("/api/provider", providerRoutes);
 app.use("/api/provider", providerManagementRoutes);
 app.use("/api/customer", customerRoutes);
 app.use("/api/provider/bookings", providerBookingRoutes);
+app.use("/api/provider/wallet", walletRoutes);
 
 
 // Test route

@@ -15,34 +15,33 @@ const {
     protect,
     authorizeRoles
 } = require("../middleware/authMiddleware");
+const {
+    getPendingTopUps,
+    approveTopUp,
+    rejectTopUp
+} = require("../controllers/adminWalletController");
+router.get("/wallet/top-ups", getPendingTopUps);
 
-// Admin-only routes
+router.patch("/wallet/top-ups/:id/approve", approveTopUp);
+
+router.patch("/wallet/top-ups/:id/reject", rejectTopUp);
+
+// All routes below require Admin authentication
 router.use(protect, authorizeRoles("admin"));
 
-// View pending applications
+// Get all pending provider applications
 router.get("/providers/pending", getPendingProviders);
 
 // Approve provider
-router.patch(
-    "/providers/:id/approve",
-    approveProvider
-);
+router.patch("/providers/:id/approve", approveProvider);
 
 // Reject provider
-router.patch(
-    "/providers/:id/reject",
-    rejectProvider
-);
-// Temporarily suspend provider
-router.patch(
-    "/providers/:id/suspend",
-    suspendProvider
-);
+router.patch("/providers/:id/reject", rejectProvider);
 
-// Restore provider access
-router.patch(
-    "/providers/:id/restore",
-    restoreProvider
-);
+// Temporarily suspend provider
+router.patch("/providers/:id/suspend", suspendProvider);
+
+// Restore suspended provider
+router.patch("/providers/:id/restore", restoreProvider);
 
 module.exports = router;
