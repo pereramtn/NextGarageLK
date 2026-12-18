@@ -20,6 +20,16 @@ const {
     approveTopUp,
     rejectTopUp
 } = require("../controllers/adminWalletController");
+
+const {
+    getWalletSettings,
+    updateWalletSettings
+} = require("../controllers/adminWalletSettingsController");
+
+router.get("/wallet/settings", getWalletSettings);
+
+router.patch("/wallet/settings", updateWalletSettings);
+
 router.get("/wallet/top-ups", getPendingTopUps);
 
 router.patch("/wallet/top-ups/:id/approve", approveTopUp);
