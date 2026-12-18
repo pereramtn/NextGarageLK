@@ -21,36 +21,228 @@ const getEligibleProvider = async (providerId) => {
 };
 
 // View bookings received by logged-in provider
+
 const getProviderBookings = async (req, res) => {
     try {
-        const provider = await getEligibleProvider(req.user.id);
+        const provider = await Provider.findById(req.user.id);
 
         if (!provider) {
-            return res.status(403).json({
+            return res.status(404).json({
                 success: false,
-                message: "Your provider account is not eligible to receive bookings."
+                message: "Provider account not found."
             });
         }
 
-        const bookings = await Booking.find({
+        const { status, startDate, endDate } = req.query;
+
+        const filter = {
             provider: provider._id
-        })
+        };
+
+        // Status filter
+        const validStatuses = [
+            "pending",
+            "accepted",
+            "rejected",
+            "in_progress",
+            "awaiting_price_confirmation",
+            "price_disputed",
+            "completed",
+            "cancelled"
+        ];
+
+        if (status) {
+            if (!validStatuses.includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid booking status."
+                });
+            }
+
+            filter.status = status;
+        }
+
+        // Date filter
+        if (startDate || endDate) {
+            const dateFilter = {};
+
+            if (startDate) {
+                const start = new Date(startDate);
+
+                if (Number.isNaN(start.getTime())) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid start date."
+                    });
+                }
+
+                start.setHours(0, 0, 0, 0);
+                dateFilter.$gte = start;
+            }
+
+            if (endDate) {
+                const end = new Date(endDate);
+
+                if (Number.isNaN(end.getTime())) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid end date."
+                    });
+                }
+
+                end.setHours(23, 59, 59, 999);
+                dateFilter.$lte = end;
+            }
+
+            if (
+                dateFilter.$gte &&
+                dateFilter.$lte &&
+                dateFilter.$gte > dateFilter.$lte
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Start date cannot be after end date."
+                });
+            }
+
+            filter.createdAt = dateFilter;
+        }
+
+        const bookings = await Booking.find(filter)
             .populate("service", "serviceName category basePrice priceType")
             .sort({ createdAt: -1 });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             count: bookings.length,
+            filters: {
+                status: status || "all",
+                startDate: startDate || null,
+                endDate: endDate || null
+            },
             bookings
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: error.message
         });
     }
 };
+
+// View individual booking details
+const getProviderBookingDetails = async (req, res) => {
+    try {
+        const provider = await Provider.findById(req.user.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider account not found."
+            });
+        }
+
+        const { id } = req.params;
+
+        if (!id || !id.match(/^[0-9a-fA-F]{24}$/)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
+        const booking = await Booking.findOne({
+            _id: id,
+            provider: provider._id
+        })
+            .populate(
+                "service",
+                "serviceName category description basePrice priceType"
+            )
+            .populate(
+                "provider",
+                "name businessName phone averageRating"
+            );
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: "Booking not found."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            booking
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// Get booking statistics for logged-in provider
+const getProviderBookingStatistics = async (req, res) => {
+    try {
+        const provider = await Provider.findById(req.user.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider account not found."
+            });
+        }
+
+        const statistics = await Booking.aggregate([
+            {
+                $match: {
+                    provider: provider._id
+                }
+            },
+            {
+                $group: {
+                    _id: "$status",
+                    count: { $sum: 1 }
+                }
+            }
+        ]);
+
+        const bookingStatistics = {
+            totalBookings: 0,
+            pending: 0,
+            accepted: 0,
+            rejected: 0,
+            in_progress: 0,
+            awaiting_price_confirmation: 0,
+            price_disputed: 0,
+            completed: 0,
+            cancelled: 0
+        };
+
+        statistics.forEach((item) => {
+            bookingStatistics[item._id] = item.count;
+            bookingStatistics.totalBookings += item.count;
+        });
+
+        return res.status(200).json({
+            success: true,
+            statistics: bookingStatistics
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+
+
 
 // Accept a booking
 const acceptBooking = async (req, res) => {
@@ -348,6 +540,8 @@ const submitFinalPrice = async (req, res) => {
 
 module.exports = {
     getProviderBookings,
+    getProviderBookingDetails,
+    getProviderBookingStatistics,
     acceptBooking,
     rejectBooking,
     startService,
