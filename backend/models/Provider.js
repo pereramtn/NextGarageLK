@@ -47,6 +47,23 @@ const providerSchema = new mongoose.Schema(
             trim: true
         },
 
+        businessDescription: {
+            type: String,
+            trim: true,
+            maxlength: 1000,
+            default: ""
+        },
+
+        profileImage: {
+            type: String,
+            default: null
+        },
+
+        garageImages: {
+            type: [String],
+            default: []
+        },
+
         // Provider location (GeoJSON)
         location: {
             type: {

@@ -10,22 +10,46 @@ const getProviderProfile = async (req, res) => {
         if (!provider) {
             return res.status(404).json({
                 success: false,
-                message: "Provider not found"
+                message: "Provider not found."
             });
         }
+        const profileFields = [
+            Boolean(provider.name),
+            Boolean(provider.email),
+            Boolean(provider.businessName),
+            Boolean(provider.businessAddress),
+            Boolean(provider.businessDescription?.trim()),
+            Array.isArray(provider.vehicleTypes) && provider.vehicleTypes.length > 0,
+            Array.isArray(provider.location?.coordinates) &&
+            provider.location.coordinates.length === 2
+        ];
 
-        res.status(200).json({
+        const completedFields = profileFields.filter(Boolean).length;
+
+        const profileCompletion = {
+            completedFields,
+            totalFields: profileFields.length,
+            percentage: Math.round(
+                (completedFields / profileFields.length) * 100
+            )
+        };
+
+        return res.status(200).json({
             success: true,
-            provider
+            provider,
+            profileCompletion
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Get provider profile error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to retrieve provider profile."
         });
     }
 };
+
 
 // Update provider and garage profile
 const updateProviderProfile = async (req, res) => {
@@ -35,70 +59,173 @@ const updateProviderProfile = async (req, res) => {
         if (!provider) {
             return res.status(404).json({
                 success: false,
-                message: "Provider not found"
+                message: "Provider not found."
             });
         }
 
-        if (provider.isBlocked ||
-            provider.adminAccessStatus === "suspended") {
+        if (
+            provider.isBlocked ||
+            provider.adminAccessStatus === "suspended"
+        ) {
             return res.status(403).json({
                 success: false,
                 message: "Your provider account cannot be updated at this time."
             });
         }
 
-        const allowedFields = [
-            "name",
-            "email",
-            "businessName",
-            "businessAddress"
-        ];
+        const {
+            name,
+            email,
+            businessName,
+            businessAddress,
+            businessDescription,
+            vehicleTypes
+        } = req.body;
 
-        allowedFields.forEach((field) => {
-            if (req.body[field] !== undefined) {
-                provider[field] = req.body[field];
+        // Validate required text fields
+        const requiredFields = {
+            name,
+            businessName,
+            businessAddress
+        };
+
+        for (const [field, value] of Object.entries(requiredFields)) {
+            if (
+                value !== undefined &&
+                (typeof value !== "string" || !value.trim())
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: `${field} cannot be empty.`
+                });
             }
-        });
+        }
 
-        if (req.body.vehicleTypes !== undefined) {
-            if (!Array.isArray(req.body.vehicleTypes)) {
+        // Validate email
+        if (email !== undefined) {
+            if (typeof email !== "string" || !email.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Email cannot be empty."
+                });
+            }
+
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+            if (!emailRegex.test(email.trim())) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Please provide a valid email address."
+                });
+            }
+        }
+
+        // Validate business description
+        if (businessDescription !== undefined) {
+            if (typeof businessDescription !== "string") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Business description must be text."
+                });
+            }
+
+            if (businessDescription.trim().length > 1000) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Business description cannot exceed 1000 characters."
+                });
+            }
+        }
+
+        // Validate vehicle types
+        if (vehicleTypes !== undefined) {
+            if (!Array.isArray(vehicleTypes)) {
                 return res.status(400).json({
                     success: false,
                     message: "vehicleTypes must be an array."
                 });
             }
 
+            if (
+                vehicleTypes.some(
+                    type => typeof type !== "string" || !type.trim()
+                )
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Each vehicle type must be a non-empty string."
+                });
+            }
+
             provider.vehicleTypes = [
                 ...new Set(
-                    req.body.vehicleTypes
-                        .map(type => String(type).trim())
-                        .filter(Boolean)
+                    vehicleTypes.map(type => type.trim())
                 )
             ];
         }
 
+        // Update profile fields
+        if (name !== undefined) {
+            provider.name = name.trim();
+        }
+
+        if (email !== undefined) {
+            provider.email = email.trim().toLowerCase();
+        }
+
+        if (businessName !== undefined) {
+            provider.businessName = businessName.trim();
+        }
+
+        if (businessAddress !== undefined) {
+            provider.businessAddress = businessAddress.trim();
+        }
+
+        if (businessDescription !== undefined) {
+            provider.businessDescription = businessDescription.trim();
+        }
+
         await provider.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Provider profile updated successfully.",
             provider: {
                 id: provider._id,
                 name: provider.name,
+                phone: provider.phone,
                 email: provider.email,
                 businessName: provider.businessName,
                 businessAddress: provider.businessAddress,
+                businessDescription: provider.businessDescription,
                 vehicleTypes: provider.vehicleTypes
             }
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Update provider profile error:", error);
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This email address is already in use."
+            });
+        }
+
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to update provider profile."
         });
     }
 };
+
 
 // Update garage location
 const updateProviderLocation = async (req, res) => {
@@ -120,7 +247,12 @@ const updateProviderLocation = async (req, res) => {
         const lng = Number(longitude);
         const lat = Number(latitude);
 
-        if (lng < -180 || lng > 180 || lat < -90 || lat > 90) {
+        if (
+            lng < -180 ||
+            lng > 180 ||
+            lat < -90 ||
+            lat > 90
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Coordinates are outside the valid range."
@@ -132,12 +264,14 @@ const updateProviderLocation = async (req, res) => {
         if (!provider) {
             return res.status(404).json({
                 success: false,
-                message: "Provider not found"
+                message: "Provider not found."
             });
         }
 
-        if (provider.isBlocked ||
-            provider.adminAccessStatus === "suspended") {
+        if (
+            provider.isBlocked ||
+            provider.adminAccessStatus === "suspended"
+        ) {
             return res.status(403).json({
                 success: false,
                 message: "Your provider account cannot be updated at this time."
@@ -152,16 +286,18 @@ const updateProviderLocation = async (req, res) => {
 
         await provider.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Garage location updated successfully.",
             location: provider.location
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Update provider location error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to update garage location."
         });
     }
 };
@@ -188,7 +324,6 @@ const updateProviderAvailability = async (req, res) => {
             });
         }
 
-        // Prevent restricted providers from going online
         if (isActive === true) {
             if (
                 provider.isBlocked ||

@@ -7,6 +7,8 @@ const {
     authorizeRoles
 } = require("../middleware/authMiddleware");
 
+const imageUpload = require("../middleware/imageUploadMiddleware");
+
 const {
     getProviderProfile,
     updateProviderProfile,
@@ -16,11 +18,23 @@ const {
 } = require("../controllers/providerManagementController");
 
 const {
+    uploadProviderImages,
+    deleteProfileImage,
+    deleteGarageImage
+} = require("../controllers/providerImageController");
+
+const {
     addService,
     getMyServices,
     updateService,
     deleteService
 } = require("../controllers/serviceController");
+
+// Delete provider profile image
+router.delete("/images/profile", deleteProfileImage);
+
+// Delete a garage image
+router.delete("/images/garage/:imageName", deleteGarageImage);
 
 // All routes require provider authentication
 router.use(protect, authorizeRoles("provider"));
@@ -28,6 +42,16 @@ router.use(protect, authorizeRoles("provider"));
 // Provider profile
 router.get("/profile", getProviderProfile);
 router.patch("/profile", updateProviderProfile);
+
+// Provider profile and garage images
+router.post(
+    "/images",
+    imageUpload.fields([
+        { name: "profileImage", maxCount: 1 },
+        { name: "garageImages", maxCount: 2 }
+    ]),
+    uploadProviderImages
+);
 
 // Garage location
 router.patch("/location", updateProviderLocation);
