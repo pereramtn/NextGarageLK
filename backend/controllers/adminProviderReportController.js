@@ -195,8 +195,124 @@ const updateProviderReportStatus = async (req, res) => {
     }
 };
 
+// Get provider report statistics
+const getProviderReportStatistics = async (req, res) => {
+    try {
+        // Count reports by status
+        const [
+            totalReports,
+            pendingReports,
+            underReviewReports,
+            resolvedReports,
+            dismissedReports,
+            suspendedProviders,
+            topReportedProviders
+        ] = await Promise.all([
+            ProviderReport.countDocuments(),
+
+            ProviderReport.countDocuments({
+                status: "pending"
+            }),
+
+            ProviderReport.countDocuments({
+                status: "under_review"
+            }),
+
+            ProviderReport.countDocuments({
+                status: "resolved"
+            }),
+
+            ProviderReport.countDocuments({
+                status: "dismissed"
+            }),
+
+            Provider.countDocuments({
+                adminAccessStatus: "suspended",
+                suspensionReason: {
+                    $regex: "confirmed customer report threshold",
+                    $options: "i"
+                }
+            }),
+
+            ProviderReport.aggregate([
+                {
+                    $match: {
+                        status: "resolved"
+                    }
+                },
+                {
+                    $group: {
+                        _id: "$provider",
+                        resolvedReports: {
+                            $sum: 1
+                        }
+                    }
+                },
+                {
+                    $sort: {
+                        resolvedReports: -1
+                    }
+                },
+                {
+                    $limit: 5
+                },
+                {
+                    $lookup: {
+                        from: "providers",
+                        localField: "_id",
+                        foreignField: "_id",
+                        as: "provider"
+                    }
+                },
+                {
+                    $unwind: {
+                        path: "$provider",
+                        preserveNullAndEmptyArrays: true
+                    }
+                },
+                {
+                    $project: {
+                        _id: 0,
+                        providerId: "$_id",
+                        providerName: "$provider.name",
+                        phone: "$provider.phone",
+                        businessName: "$provider.businessName",
+                        resolvedReports: 1
+                    }
+                }
+            ])
+        ]);
+
+        return res.status(200).json({
+            success: true,
+            statistics: {
+                totalReports,
+                pendingReports,
+                underReviewReports,
+                resolvedReports,
+                dismissedReports,
+                suspendedProviders,
+                topReportedProviders
+            }
+        });
+
+    } catch (error) {
+        console.error(
+            "Get provider report statistics error:",
+            error
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve provider report statistics."
+        });
+    }
+};
+
+
 
 module.exports = {
     getAllProviderReports,
-    updateProviderReportStatus
+    updateProviderReportStatus,
+    getProviderReportStatistics
 };

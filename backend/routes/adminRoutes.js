@@ -46,7 +46,8 @@ const {
 
 const {
     getAllProviderReports,
-    updateProviderReportStatus
+    updateProviderReportStatus,
+    getProviderReportStatistics
 } = require("../controllers/adminProviderReportController");
 
 // ADMIN AUTHENTICATION
@@ -60,6 +61,11 @@ router.use(protect, authorizeRoles("admin"));
 router.get("/providers/pending", getPendingProviders);
 
 router.get("/providers", getAllProviders);
+
+router.get(
+    "/provider-reports/statistics",
+    getProviderReportStatistics
+);
 
 router.get("/providers/:id", getProviderDetails);
 
