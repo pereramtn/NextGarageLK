@@ -1,7 +1,10 @@
 
 const mongoose = require("mongoose");
 
+const Provider = require("../models/Provider");
 const ProviderReport = require("../models/ProviderReport");
+const SystemSetting = require("../models/SystemSetting");
+
 
 // Get all provider reports
 const getAllProviderReports = async (req, res) => {
@@ -10,7 +13,6 @@ const getAllProviderReports = async (req, res) => {
 
         const filter = {};
 
-        // Filter by report status
         if (status) {
             const validStatuses = [
                 "pending",
@@ -29,7 +31,6 @@ const getAllProviderReports = async (req, res) => {
             filter.status = status;
         }
 
-        // Filter by provider
         if (providerId) {
             if (!mongoose.Types.ObjectId.isValid(providerId)) {
                 return res.status(400).json({
@@ -72,6 +73,130 @@ const getAllProviderReports = async (req, res) => {
     }
 };
 
+
+// Update provider report status
+const updateProviderReportStatus = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { status, adminNote } = req.body;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report ID."
+            });
+        }
+
+        const validStatuses = [
+            "under_review",
+            "resolved",
+            "dismissed"
+        ];
+
+        if (!validStatuses.includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report status."
+            });
+        }
+
+        const note = adminNote ? String(adminNote).trim() : "";
+
+        if (note.length > 1000) {
+            return res.status(400).json({
+                success: false,
+                message: "Admin note cannot exceed 1000 characters."
+            });
+        }
+
+        const report = await ProviderReport.findById(id);
+
+        if (!report) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider report not found."
+            });
+        }
+
+        // Update report
+        report.status = status;
+        report.adminNote = note;
+        report.reviewedBy = req.user.id;
+        report.reviewedAt = new Date();
+
+        await report.save();
+
+        let autoSuspended = false;
+        let resolvedReportCount = 0;
+        let reportThreshold = 3;
+
+        // Automatic suspension check only for resolved reports
+        if (status === "resolved") {
+
+            // Get configured system threshold
+            const settings = await SystemSetting.findOne({
+                settingKey: "global"
+            });
+
+            reportThreshold =
+                settings?.providerReportThreshold || 3;
+
+            // Count only admin-confirmed reports
+            resolvedReportCount = await ProviderReport.countDocuments({
+                provider: report.provider,
+                status: "resolved"
+            });
+
+            // Check whether threshold has been reached
+            if (resolvedReportCount >= reportThreshold) {
+
+                // Suspend provider only if not already blocked or suspended
+                const suspensionResult = await Provider.updateOne(
+                    {
+                        _id: report.provider,
+                        isBlocked: false,
+                        adminAccessStatus: "allowed"
+                    },
+                    {
+                        $set: {
+                            isActive: false,
+                            adminAccessStatus: "suspended",
+                            suspensionReason:
+                                "Automatically suspended after reaching the confirmed customer report threshold.",
+                            suspendedAt: new Date(),
+                            suspendedBy: req.user.id
+                        }
+                    }
+                );
+
+                autoSuspended =
+                    suspensionResult.modifiedCount > 0;
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Provider report updated successfully.",
+            report,
+            automaticSuspension: {
+                threshold: reportThreshold,
+                resolvedReports: resolvedReportCount,
+                providerAutomaticallySuspended: autoSuspended
+            }
+        });
+
+    } catch (error) {
+        console.error("Update provider report error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update provider report."
+        });
+    }
+};
+
+
 module.exports = {
-    getAllProviderReports
+    getAllProviderReports,
+    updateProviderReportStatus
 };

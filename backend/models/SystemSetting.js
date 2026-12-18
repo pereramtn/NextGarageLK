@@ -26,6 +26,13 @@ const systemSettingSchema = new mongoose.Schema(
             min: 0
         },
 
+        // Number of valid reports required for automatic suspension
+        providerReportThreshold: {
+            type: Number,
+            default: 3,
+            min: 1
+        },
+
         // Admin who last updated these settings
         updatedBy: {
             type: mongoose.Schema.Types.ObjectId,
@@ -38,7 +45,6 @@ const systemSettingSchema = new mongoose.Schema(
     }
 );
 
-module.exports = mongoose.model(
-    "SystemSetting",
-    systemSettingSchema
-);
+module.exports =
+    mongoose.models.SystemSetting ||
+    mongoose.model("SystemSetting", systemSettingSchema);

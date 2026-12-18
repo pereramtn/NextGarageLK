@@ -1,6 +1,7 @@
+
 const SystemSetting = require("../models/SystemSetting");
 
-// Get wallet settings
+// Get wallet and provider report settings
 const getWalletSettings = async (req, res) => {
     try {
         const settings = await SystemSetting.findOne({
@@ -10,7 +11,7 @@ const getWalletSettings = async (req, res) => {
         if (!settings) {
             return res.status(404).json({
                 success: false,
-                message: "Wallet settings not initialized."
+                message: "System settings not initialized."
             });
         }
 
@@ -19,28 +20,34 @@ const getWalletSettings = async (req, res) => {
             settings: {
                 commissionRate: settings.commissionRate,
                 minimumWalletBalance: settings.minimumWalletBalance,
+                providerReportThreshold: settings.providerReportThreshold,
                 updatedAt: settings.updatedAt
             }
         });
 
     } catch (error) {
-        console.error("Get wallet settings error:", error);
+        console.error("Get settings error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Unable to retrieve wallet settings."
+            message: "Unable to retrieve system settings."
         });
     }
 };
 
 
-// Update wallet settings
+// Update wallet and provider report settings
 const updateWalletSettings = async (req, res) => {
     try {
-        const { commissionRate, minimumWalletBalance } = req.body;
+        const {
+            commissionRate,
+            minimumWalletBalance,
+            providerReportThreshold
+        } = req.body;
 
         const updates = {};
 
+        // Update commission rate
         if (commissionRate !== undefined) {
             const rate = Number(commissionRate);
 
@@ -54,10 +61,15 @@ const updateWalletSettings = async (req, res) => {
             updates.commissionRate = rate;
         }
 
+        // Update minimum wallet balance
         if (minimumWalletBalance !== undefined) {
             const minimum = Number(minimumWalletBalance);
 
-            if (!Number.isFinite(minimum) || minimum < 0 || minimum > 10000000) {
+            if (
+                !Number.isFinite(minimum) ||
+                minimum < 0 ||
+                minimum > 10000000
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Minimum wallet balance must be between 0 and 10,000,000."
@@ -65,6 +77,24 @@ const updateWalletSettings = async (req, res) => {
             }
 
             updates.minimumWalletBalance = minimum;
+        }
+
+        // Update provider report threshold
+        if (providerReportThreshold !== undefined) {
+            const threshold = Number(providerReportThreshold);
+
+            if (
+                !Number.isInteger(threshold) ||
+                threshold < 1 ||
+                threshold > 100
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Provider report threshold must be an integer between 1 and 100."
+                });
+            }
+
+            updates.providerReportThreshold = threshold;
         }
 
         if (Object.keys(updates).length === 0) {
@@ -89,20 +119,21 @@ const updateWalletSettings = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Wallet settings updated successfully.",
+            message: "System settings updated successfully.",
             settings: {
                 commissionRate: settings.commissionRate,
                 minimumWalletBalance: settings.minimumWalletBalance,
+                providerReportThreshold: settings.providerReportThreshold,
                 updatedAt: settings.updatedAt
             }
         });
 
     } catch (error) {
-        console.error("Update wallet settings error:", error);
+        console.error("Update settings error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Unable to update wallet settings."
+            message: "Unable to update system settings."
         });
     }
 };

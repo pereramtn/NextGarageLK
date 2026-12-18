@@ -45,9 +45,9 @@ const {
 } = require("../controllers/adminReviewController");
 
 const {
-    getAllProviderReports
+    getAllProviderReports,
+    updateProviderReportStatus
 } = require("../controllers/adminProviderReportController");
-
 
 // ADMIN AUTHENTICATION
 // ALL ROUTES REQUIRE ADMIN ACCESS
@@ -84,10 +84,14 @@ router.patch("/reviews/:id/hide", hideReview);
 
 router.patch("/reviews/:id/restore", restoreReview);
 
-
 // ADMIN PROVIDER REPORT MANAGEMENT
 
 router.get("/provider-reports", getAllProviderReports);
+
+router.patch(
+    "/provider-reports/:id/status",
+    updateProviderReportStatus
+);
 
 
 // ADMIN WALLET MANAGEMENT
