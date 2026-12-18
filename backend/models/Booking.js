@@ -96,7 +96,7 @@ const bookingSchema = new mongoose.Schema(
             default: ""
         },
 
-        
+
         // Customer cancellation details
         cancellationReason: {
             type: String,
@@ -160,7 +160,8 @@ const bookingSchema = new mongoose.Schema(
     }
 );
 
-bookingSchema.index({ provider: 1, status: 1, createdAt: -1 });
-bookingSchema.index({ customerPhone: 1, createdAt: -1 });
+bookingSchema.index({ provider: 1, bookingNumber: 1 });
+bookingSchema.index({ provider: 1, customerName: 1 });
+bookingSchema.index({ provider: 1, vehicleType: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Booking", bookingSchema);

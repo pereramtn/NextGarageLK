@@ -22,6 +22,7 @@ const getEligibleProvider = async (providerId) => {
 
 // View bookings received by logged-in provider
 
+
 const getProviderBookings = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id);
@@ -33,7 +34,16 @@ const getProviderBookings = async (req, res) => {
             });
         }
 
-        const { status, startDate, endDate } = req.query;
+        const {
+            status,
+            startDate,
+            endDate,
+            search,
+            vehicleType,
+            page = 1,
+            limit = 10,
+            sort = "newest"
+        } = req.query;
 
         const filter = {
             provider: provider._id
@@ -60,6 +70,48 @@ const getProviderBookings = async (req, res) => {
             }
 
             filter.status = status;
+        }
+
+        // Search booking number, customer name or phone
+        if (search && search.trim()) {
+            const searchTerm = search.trim();
+
+            const escapedSearch = searchTerm.replace(
+                /[.*+?^${}()|[\]\\]/g,
+                "\\$&"
+            );
+
+            filter.$or = [
+                {
+                    bookingNumber: {
+                        $regex: escapedSearch,
+                        $options: "i"
+                    }
+                },
+                {
+                    customerName: {
+                        $regex: escapedSearch,
+                        $options: "i"
+                    }
+                },
+                {
+                    customerPhone: {
+                        $regex: escapedSearch,
+                        $options: "i"
+                    }
+                }
+            ];
+        }
+
+        // Vehicle type filter
+        if (vehicleType && vehicleType.trim()) {
+            filter.vehicleType = {
+                $regex: vehicleType.trim().replace(
+                    /[.*+?^${}()|[\]\\]/g,
+                    "\\$&"
+                ),
+                $options: "i"
+            };
         }
 
         // Date filter
@@ -108,28 +160,87 @@ const getProviderBookings = async (req, res) => {
             filter.createdAt = dateFilter;
         }
 
+        // Pagination validation
+        const currentPage = Number(page);
+        const pageSize = Number(limit);
+
+        if (
+            !Number.isInteger(currentPage) ||
+            currentPage < 1 ||
+            !Number.isInteger(pageSize) ||
+            pageSize < 1 ||
+            pageSize > 100
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Page must be positive and limit must be between 1 and 100."
+            });
+        }
+
+        // Sorting
+        if (!["newest", "oldest"].includes(sort)) {
+            return res.status(400).json({
+                success: false,
+                message: "Sort must be newest or oldest."
+            });
+        }
+
+        const totalBookings = await Booking.countDocuments(filter);
+
         const bookings = await Booking.find(filter)
-            .populate("service", "serviceName category basePrice priceType")
-            .sort({ createdAt: -1 });
+            .populate(
+                "service",
+                "serviceName category basePrice priceType"
+            )
+            .sort({
+                createdAt: sort === "newest" ? -1 : 1
+            })
+            .skip((currentPage - 1) * pageSize)
+            .limit(pageSize);
 
         return res.status(200).json({
             success: true,
             count: bookings.length,
+            pagination: {
+                currentPage,
+                pageSize,
+                totalBookings,
+                totalPages: Math.ceil(totalBookings / pageSize),
+
+                hasNextPage: currentPage * pageSize < totalBookings,
+                hasPreviousPage: currentPage > 1,
+
+                nextPage:
+                    currentPage * pageSize < totalBookings
+                        ? currentPage + 1
+                        : null,
+
+                previousPage:
+                    currentPage > 1
+                        ? currentPage - 1
+                        : null
+            },
             filters: {
                 status: status || "all",
+                search: search || "",
+                vehicleType: vehicleType || "all",
                 startDate: startDate || null,
-                endDate: endDate || null
+                endDate: endDate || null,
+                sort
             },
             bookings
         });
 
     } catch (error) {
+        console.error("Get provider bookings error:", error);
+
         return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to retrieve provider bookings."
         });
     }
 };
+
 
 // View individual booking details
 const getProviderBookingDetails = async (req, res) => {
@@ -277,7 +388,7 @@ const acceptBooking = async (req, res) => {
         if (!booking) {
             return res.status(404).json({
                 success: false,
-               message: "Booking not found, already processed, or cancelled by the customer."
+                message: "Booking not found, already processed, or cancelled by the customer."
             });
         }
 
