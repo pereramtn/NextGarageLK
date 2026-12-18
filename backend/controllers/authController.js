@@ -6,6 +6,23 @@ const Provider = require("../models/Provider");
 
 const generateToken = require("../utils/generateToken");
 
+// Password validation
+const validatePassword = (password) => {
+    if (typeof password !== "string") {
+        return "Password must be a string.";
+    }
+
+    if (password.length < 8) {
+        return "Password must contain at least 8 characters.";
+    }
+
+    if (Buffer.byteLength(password, "utf8") > 72) {
+        return "Password must not exceed 72 UTF-8 bytes.";
+    }
+
+    return null;
+};
+
 // PROVIDER REGISTRATION
 exports.registerProvider = async (req, res) => {
     try {
@@ -21,13 +38,55 @@ exports.registerProvider = async (req, res) => {
         } = req.body;
 
         if (
-            !name || !phone || !password ||
-            !businessName || !businessAddress ||
-            longitude === undefined || latitude === undefined
+            typeof name !== "string" ||
+            typeof phone !== "string" ||
+            typeof businessName !== "string" ||
+            typeof businessAddress !== "string" ||
+            !name.trim() ||
+            !phone.trim() ||
+            !businessName.trim() ||
+            !businessAddress.trim() ||
+            longitude === undefined ||
+            latitude === undefined
         ) {
             return res.status(400).json({
                 success: false,
                 message: "Please provide all required fields."
+            });
+        }
+
+        const passwordError = validatePassword(password);
+
+        if (passwordError) {
+            return res.status(400).json({
+                success: false,
+                message: passwordError
+            });
+        }
+
+        if (name.trim().length > 100 ||
+            phone.trim().length > 20 ||
+            businessName.trim().length > 150 ||
+            businessAddress.trim().length > 250) {
+            return res.status(400).json({
+                success: false,
+                message: "One or more fields exceed the allowed length."
+            });
+        }
+
+        const normalizedPhone = phone.trim();
+        const normalizedEmail =
+            typeof email === "string" && email.trim()
+                ? email.trim().toLowerCase()
+                : undefined;
+
+        if (
+            normalizedEmail &&
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid email address."
             });
         }
 
@@ -46,24 +105,21 @@ exports.registerProvider = async (req, res) => {
             });
         }
 
-        if (password.length < 8) {
-            return res.status(400).json({
-                success: false,
-                message: "Password must contain at least 8 characters."
-            });
-        }
-
         const existingProvider = await Provider.findOne({
             $or: [
-                { phone },
-                ...(email ? [{ email: email.toLowerCase() }] : [])
+                { phone: normalizedPhone },
+                ...(normalizedEmail
+                    ? [{ email: normalizedEmail }]
+                    : [])
             ]
         });
 
         const existingUser = await User.findOne({
             $or: [
-                { phone },
-                ...(email ? [{ email: email.toLowerCase() }] : [])
+                { phone: normalizedPhone },
+                ...(normalizedEmail
+                    ? [{ email: normalizedEmail }]
+                    : [])
             ]
         });
 
@@ -77,12 +133,12 @@ exports.registerProvider = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 12);
 
         const provider = await Provider.create({
-            name,
-            phone,
-            email: email ? email.toLowerCase() : undefined,
+            name: name.trim(),
+            phone: normalizedPhone,
+            email: normalizedEmail,
             password: hashedPassword,
-            businessName,
-            businessAddress,
+            businessName: businessName.trim(),
+            businessAddress: businessAddress.trim(),
             location: {
                 type: "Point",
                 coordinates: [lng, lat]
@@ -93,7 +149,7 @@ exports.registerProvider = async (req, res) => {
             isVerified: false
         });
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Registration successful. Awaiting verification and admin approval.",
             provider: {
@@ -107,35 +163,66 @@ exports.registerProvider = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Phone number or email already registered."
+            });
+        }
+
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid registration information."
+            });
+        }
+
+        console.error("Provider registration error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Registration failed due to a server error."
         });
     }
 };
 
 
 // LOGIN - CUSTOMER / PROVIDER / ADMIN
-
 exports.login = async (req, res) => {
     try {
         const { phone, password } = req.body;
 
-        if (!phone || !password) {
+        if (
+            typeof phone !== "string" ||
+            !phone.trim() ||
+            typeof password !== "string" ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Phone and password are required."
             });
         }
 
-        let account = await User.findOne({ phone })
-            .select("+password");
+        if (phone.trim().length > 20) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid login information."
+            });
+        }
+
+        const normalizedPhone = phone.trim();
+
+        let account = await User.findOne({
+            phone: normalizedPhone
+        }).select("+password");
 
         let accountType = "user";
 
         if (!account) {
-            account = await Provider.findOne({ phone })
-                .select("+password");
+            account = await Provider.findOne({
+                phone: normalizedPhone
+            }).select("+password");
 
             accountType = "provider";
         }
@@ -154,12 +241,10 @@ exports.login = async (req, res) => {
             });
         }
 
-        const passwordMatch = await bcrypt.compare(
-            password,
-            account.password
-        );
-
-        if (!passwordMatch) {
+        if (
+            typeof account.password !== "string" ||
+            !(await bcrypt.compare(password, account.password))
+        ) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid phone number or password."
@@ -172,7 +257,7 @@ exports.login = async (req, res) => {
 
         const token = generateToken(account._id, role);
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Login successful.",
             token,
@@ -180,7 +265,7 @@ exports.login = async (req, res) => {
                 id: account._id,
                 name: account.name,
                 phone: account.phone,
-                role: role,
+                role,
                 verificationStatus:
                     accountType === "provider"
                         ? account.verificationStatus
@@ -193,16 +278,17 @@ exports.login = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Login error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Login failed due to a server error."
         });
     }
 };
 
 
 // GET MY PROFILE
-
 exports.getMyProfile = async (req, res) => {
     try {
         const Model = req.user.role === "provider"
@@ -219,15 +305,17 @@ exports.getMyProfile = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             account
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Get profile error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to retrieve account profile."
         });
     }
 };

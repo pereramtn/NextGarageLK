@@ -15,12 +15,42 @@ const protect = async (req, res, next) => {
             });
         }
 
-        const token = authHeader.split(" ")[1];
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({
+                success: false,
+                message: "Authentication configuration error."
+            });
+        }
+
+        const token = authHeader.substring(7).trim();
+
+        if (!token) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication token is missing."
+            });
+        }
 
         const decoded = jwt.verify(
             token,
-            process.env.JWT_SECRET
+            process.env.JWT_SECRET,
+            {
+                algorithms: ["HS256"]
+            }
         );
+
+        if (
+            !decoded ||
+            !decoded.id ||
+            typeof decoded.id !== "string" ||
+            !decoded.id.trim() ||
+            !["admin", "provider", "customer"].includes(decoded.role)
+        ) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid authentication token."
+            });
+        }
 
         req.user = {
             id: decoded.id,
@@ -39,10 +69,12 @@ const protect = async (req, res, next) => {
 
 
 // Role-based authorization
-
 const authorizeRoles = (...roles) => {
     return (req, res, next) => {
-        if (!req.user || !roles.includes(req.user.role)) {
+        if (
+            !req.user ||
+            !roles.includes(req.user.role)
+        ) {
             return res.status(403).json({
                 success: false,
                 message: "You do not have permission."
