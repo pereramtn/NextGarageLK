@@ -10,7 +10,9 @@ const {
 const {
     getProviderProfile,
     updateProviderProfile,
-    updateProviderLocation
+    updateProviderLocation,
+    updateProviderAvailability,
+    getProviderAvailability
 } = require("../controllers/providerManagementController");
 
 const {
@@ -29,6 +31,10 @@ router.patch("/profile", updateProviderProfile);
 
 // Garage location
 router.patch("/location", updateProviderLocation);
+
+// Provider availability
+router.get("/availability", getProviderAvailability);
+router.patch("/availability", updateProviderAvailability);
 
 // Service management
 router.post("/services", addService);

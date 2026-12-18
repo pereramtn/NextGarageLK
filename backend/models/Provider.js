@@ -1,100 +1,234 @@
 
 const mongoose = require("mongoose");
 
-const providerReportSchema = new mongoose.Schema(
+const providerSchema = new mongoose.Schema(
     {
-        provider: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Provider",
-            required: true
-        },
-
-        customerPhone: {
+        // Basic provider details
+        name: {
             type: String,
             required: true,
             trim: true
         },
 
-        booking: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Booking",
-            default: null
-        },
-
-        reason: {
+        phone: {
             type: String,
             required: true,
-            enum: [
-                "fake_provider",
-                "incorrect_information",
-                "fraud_or_scam",
-                "bad_behaviour",
-                "poor_service",
-                "unresponsive_provider",
-                "other"
-            ]
+            unique: true,
+            trim: true
         },
 
-        description: {
+        email: {
             type: String,
-            trim: true,
-            maxlength: 1000,
-            default: ""
+            lowercase: true,
+            trim: true
         },
 
-        status: {
+        password: {
             type: String,
-            enum: [
-                "pending",
-                "under_review",
-                "resolved",
-                "dismissed"
-            ],
+            required: true,
+            select: false
+        },
+
+        role: {
+            type: String,
+            default: "provider"
+        },
+
+        // Garage / Business details
+        businessName: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        businessAddress: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        // Provider location (GeoJSON)
+        location: {
+            type: {
+                type: String,
+                enum: ["Point"],
+                default: "Point"
+            },
+            coordinates: {
+                type: [Number],
+                required: true
+            }
+        },
+
+        // Supported vehicle types
+        vehicleTypes: [
+            {
+                type: String,
+                trim: true
+            }
+        ],
+
+        // Phone verification
+        isPhoneVerified: {
+            type: Boolean,
+            default: false
+        },
+
+        // Admin verification
+        verificationStatus: {
+            type: String,
+            enum: ["pending", "approved", "rejected"],
             default: "pending"
         },
 
-        adminNote: {
+        // Document verification
+        documentStatus: {
             type: String,
-            trim: true,
-            maxlength: 1000,
+            enum: [
+                "not_submitted",
+                "submitted",
+                "approved",
+                "rejected"
+            ],
+            default: "not_submitted"
+        },
+
+        // Uploaded verification documents
+        documents: {
+            nicFront: {
+                type: String,
+                default: null
+            },
+
+            nicBack: {
+                type: String,
+                default: null
+            },
+
+            garagePhoto: {
+                type: String,
+                default: null
+            },
+
+            businessDocument: {
+                type: String,
+                default: null
+            }
+        },
+
+        rejectionReason: {
+            type: String,
             default: ""
         },
 
-        reviewedBy: {
+        // Overall verification status
+        isVerified: {
+            type: Boolean,
+            default: false
+        },
+
+        // Provider-controlled availability
+        // true = Available for customer bookings
+        // false = Not currently accepting bookings
+        isActive: {
+            type: Boolean,
+            default: false
+        },
+
+        // Admin-controlled access permission
+        // allowed = Provider can use the system
+        // suspended = Temporarily suspended by admin
+        adminAccessStatus: {
+            type: String,
+            enum: ["allowed", "suspended"],
+            default: "allowed"
+        },
+
+        // Temporary suspension details
+        suspensionReason: {
+            type: String,
+            default: ""
+        },
+
+        suspendedAt: {
+            type: Date,
+            default: null
+        },
+
+        suspendedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
             default: null
         },
 
-        reviewedAt: {
+        // Permanent blocking by admin
+        isBlocked: {
+            type: Boolean,
+            default: false
+        },
+
+        // Admin approval details
+        approvedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        approvedAt: {
             type: Date,
             default: null
-        }
+        },
+
+        // Provider rating summary
+        averageRating: {
+            type: Number,
+            default: 0,
+            min: 0,
+            max: 5
+        },
+
+        totalReviews: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+        // Customer report summary
+        totalReports: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        // Provider wallet
+        walletBalance: {
+            type: Number,
+            default: 0
+        },
+
+        // Total commission deducted from provider wallet
+        totalCommissionPaid: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        // Total verified wallet top-ups
+        totalWalletTopUps: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
     },
+
+
     {
         timestamps: true
     }
 );
 
-// Prevent duplicate reports from the same customer
-// against the same provider.
-providerReportSchema.index(
-    {
-        provider: 1,
-        customerPhone: 1
-    },
-    {
-        unique: true
-    }
-);
-
-// Admin report filtering
-providerReportSchema.index({
-    status: 1,
-    createdAt: -1
+// Geospatial index for finding nearby providers
+providerSchema.index({
+    location: "2dsphere"
 });
 
-module.exports = mongoose.model(
-    "ProviderReport",
-    providerReportSchema
-);
+module.exports = mongoose.model("Provider", providerSchema);

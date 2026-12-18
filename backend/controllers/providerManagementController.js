@@ -166,8 +166,118 @@ const updateProviderLocation = async (req, res) => {
     }
 };
 
+
+// Update provider availability (Online / Offline)
+const updateProviderAvailability = async (req, res) => {
+    try {
+        const { isActive } = req.body;
+
+        if (typeof isActive !== "boolean") {
+            return res.status(400).json({
+                success: false,
+                message: "isActive must be true or false."
+            });
+        }
+
+        const provider = await Provider.findById(req.user.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        // Prevent restricted providers from going online
+        if (isActive === true) {
+            if (
+                provider.isBlocked ||
+                provider.adminAccessStatus !== "allowed"
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Your account is blocked or suspended."
+                });
+            }
+
+            if (
+                !provider.isPhoneVerified ||
+                provider.verificationStatus !== "approved" ||
+                provider.documentStatus !== "approved" ||
+                !provider.isVerified
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Your provider account must be fully verified before going online."
+                });
+            }
+        }
+
+        provider.isActive = isActive;
+
+        await provider.save();
+
+        return res.status(200).json({
+            success: true,
+            message: isActive
+                ? "You are now online and available for bookings."
+                : "You are now offline and unavailable for new bookings.",
+            availability: {
+                isActive: provider.isActive,
+                status: provider.isActive ? "online" : "offline"
+            }
+        });
+
+    } catch (error) {
+        console.error("Update provider availability error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update provider availability."
+        });
+    }
+};
+
+
+// Get provider availability
+const getProviderAvailability = async (req, res) => {
+    try {
+        const provider = await Provider.findById(req.user.id)
+            .select("isActive isBlocked adminAccessStatus verificationStatus");
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            availability: {
+                isActive: provider.isActive,
+                status: provider.isActive ? "online" : "offline",
+                isBlocked: provider.isBlocked,
+                adminAccessStatus: provider.adminAccessStatus,
+                verificationStatus: provider.verificationStatus
+            }
+        });
+
+    } catch (error) {
+        console.error("Get provider availability error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve provider availability."
+        });
+    }
+};
+
+
 module.exports = {
     getProviderProfile,
     updateProviderProfile,
-    updateProviderLocation
+    updateProviderLocation,
+    updateProviderAvailability,
+    getProviderAvailability
 };
