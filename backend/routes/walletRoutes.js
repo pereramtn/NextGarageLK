@@ -4,7 +4,9 @@ const router = express.Router();
 
 const {
     createTopUpRequest,
-    getMyWallet
+    getMyWallet,
+    getProviderEarnings,
+    getProviderMonthlyEarnings
 } = require("../controllers/walletController");
 
 const {
@@ -15,6 +17,10 @@ const {
 router.use(protect, authorizeRoles("provider"));
 
 router.get("/", getMyWallet);
+
+router.get("/earnings", getProviderEarnings);
+
+router.get("/earnings/monthly", getProviderMonthlyEarnings);
 
 router.post("/top-up", createTopUpRequest);
 

@@ -2,6 +2,7 @@
 const WalletTopUp = require("../models/WalletTopUp");
 const WalletTransaction = require("../models/WalletTransaction");
 const Provider = require("../models/Provider");
+const Booking = require("../models/Booking");
 
 // Submit a wallet top-up request
 const createTopUpRequest = async (req, res) => {
@@ -131,7 +132,208 @@ const getMyWallet = async (req, res) => {
 };
 
 
+// Provider earnings dashboard
+const getProviderEarnings = async (req, res) => {
+    try {
+        const provider = await Provider.findById(req.user.id)
+            .select("walletBalance totalCommissionPaid totalWalletTopUps");
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider account not found."
+            });
+        }
+
+        // Calculate completed booking earnings
+        const earnings = await Booking.aggregate([
+            {
+                $match: {
+                    provider: provider._id,
+                    status: "completed"
+                }
+            },
+            {
+                $group: {
+                    _id: null,
+                    totalCompletedBookings: { $sum: 1 },
+                    totalServiceRevenue: {
+                        $sum: { $ifNull: ["$finalPrice", 0] }
+                    },
+                    averageServicePrice: {
+                        $avg: "$finalPrice"
+                    }
+                }
+            }
+        ]);
+
+        const summary = earnings[0] || {
+            totalCompletedBookings: 0,
+            totalServiceRevenue: 0,
+            averageServicePrice: 0
+        };
+
+        return res.status(200).json({
+            success: true,
+            earnings: {
+                totalCompletedBookings:
+                    summary.totalCompletedBookings,
+
+                totalServiceRevenue:
+                    Number(summary.totalServiceRevenue.toFixed(2)),
+
+                averageServicePrice:
+                    Number((summary.averageServicePrice || 0).toFixed(2)),
+
+                totalCommissionPaid:
+                    provider.totalCommissionPaid,
+
+                walletBalance:
+                    provider.walletBalance,
+
+                totalWalletTopUps:
+                    provider.totalWalletTopUps
+            }
+        });
+
+    } catch (error) {
+        console.error("Provider earnings error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve provider earnings."
+        });
+    }
+};
+
+
+// Provider monthly earnings report
+const getProviderMonthlyEarnings = async (req, res) => {
+    try {
+        const provider = await Provider.findById(req.user.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider account not found."
+            });
+        }
+
+        const monthlyEarnings = await Booking.aggregate([
+            {
+                $match: {
+                    provider: provider._id,
+                    status: "completed",
+                    completedAt: { $ne: null }
+                }
+            },
+            {
+                $group: {
+                    _id: {
+                        year: {
+                            $year: {
+                                date: "$completedAt",
+                                timezone: "Asia/Colombo"
+                            }
+                        },
+                        month: {
+                            $month: {
+                                date: "$completedAt",
+                                timezone: "Asia/Colombo"
+                            }
+                        }
+                    },
+                    totalCompletedBookings: { $sum: 1 },
+                    totalServiceRevenue: {
+                        $sum: { $ifNull: ["$finalPrice", 0] }
+                    },
+                    averageServicePrice: {
+                        $avg: "$finalPrice"
+                    }
+                }
+            },
+            {
+                $sort: {
+                    "_id.year": -1,
+                    "_id.month": -1
+                }
+            }
+        ]);
+
+        const monthlyCommission = await WalletTransaction.aggregate([
+            {
+                $match: {
+                    provider: provider._id,
+                    type: "commission",
+                    direction: "debit"
+                }
+            },
+            {
+                $group: {
+                    _id: {
+                        year: {
+                            $year: {
+                                date: "$createdAt",
+                                timezone: "Asia/Colombo"
+                            }
+                        },
+                        month: {
+                            $month: {
+                                date: "$createdAt",
+                                timezone: "Asia/Colombo"
+                            }
+                        }
+                    },
+                    totalCommissionPaid: { $sum: "$amount" }
+                }
+            }
+        ]);
+
+        const commissionMap = new Map(
+            monthlyCommission.map(item => [
+                `${item._id.year}-${item._id.month}`,
+                item.totalCommissionPaid
+            ])
+        );
+
+        const report = monthlyEarnings.map(item => {
+            const key = `${item._id.year}-${item._id.month}`;
+
+            return {
+                year: item._id.year,
+                month: item._id.month,
+                totalCompletedBookings:
+                    item.totalCompletedBookings,
+                totalServiceRevenue:
+                    Number(item.totalServiceRevenue.toFixed(2)),
+                averageServicePrice:
+                    Number((item.averageServicePrice || 0).toFixed(2)),
+                totalCommissionPaid:
+                    Number((commissionMap.get(key) || 0).toFixed(2))
+            };
+        });
+
+        return res.status(200).json({
+            success: true,
+            count: report.length,
+            monthlyEarnings: report
+        });
+
+    } catch (error) {
+        console.error("Monthly earnings error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve monthly earnings."
+        });
+    }
+};
+
+
+
 module.exports = {
     createTopUpRequest,
-    getMyWallet
+    getMyWallet,
+    getProviderEarnings,
+    getProviderMonthlyEarnings
 };
