@@ -14,15 +14,19 @@ const getProviderProfile = async (req, res) => {
             });
         }
         const profileFields = [
-            Boolean(provider.name),
-            Boolean(provider.email),
-            Boolean(provider.businessName),
-            Boolean(provider.businessAddress),
-            Boolean(provider.businessDescription?.trim()),
-            Array.isArray(provider.vehicleTypes) && provider.vehicleTypes.length > 0,
-            Array.isArray(provider.location?.coordinates) &&
-            provider.location.coordinates.length === 2
-        ];
+    Boolean(provider.name),
+    Boolean(provider.email),
+    Boolean(provider.businessName),
+    Boolean(provider.businessAddress),
+    Boolean(provider.businessDescription?.trim()),
+    Array.isArray(provider.vehicleTypes) &&
+        provider.vehicleTypes.length > 0,
+    Array.isArray(provider.location?.coordinates) &&
+        provider.location.coordinates.length === 2,
+    Boolean(provider.profileImage),
+    Array.isArray(provider.garageImages) &&
+        provider.garageImages.length > 0
+];
 
         const completedFields = profileFields.filter(Boolean).length;
 
