@@ -5,7 +5,9 @@ const Provider = require("../models/Provider");
 const getProviderProfile = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
-            .select("-password -documents");
+    .select(
+        "-password -documents -walletBalance -totalCommissionPaid -totalWalletTopUps"
+    );
 
         if (!provider) {
             return res.status(404).json({

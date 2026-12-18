@@ -1,19 +1,64 @@
 
+const mongoose = require("mongoose");
+
 const WalletTopUp = require("../models/WalletTopUp");
 const WalletTransaction = require("../models/WalletTransaction");
 const Provider = require("../models/Provider");
 const Booking = require("../models/Booking");
 
-// Submit a wallet top-up request
+
+// CONSTANTS
+const TIME_ZONE = "Asia/Colombo";
+const MIN_TOPUP_AMOUNT = 100;
+const MAX_TOPUP_AMOUNT = 10000000;
+
+
+// VALIDATE PROVIDER ACCOUNT
+const isValidProviderRequest = (req) => {
+    return (
+        req.user &&
+        req.user.role === "provider" &&
+        mongoose.isValidObjectId(req.user.id)
+    );
+};
+
+
+// ROUND MONEY TO TWO DECIMAL PLACES
+const roundMoney = (amount) => {
+    const value = Number(amount || 0);
+
+    if (!Number.isFinite(value)) {
+        return 0;
+    }
+
+    return Math.round(
+        (value + Number.EPSILON) * 100
+    ) / 100;
+};
+
+
+// SUBMIT A WALLET TOP-UP REQUEST
 const createTopUpRequest = async (req, res) => {
     try {
-        const { amount, paymentReference, paymentMethod } = req.body;
+        if (!isValidProviderRequest(req)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid provider authentication."
+            });
+        }
 
+        const {
+            amount,
+            paymentReference,
+            paymentMethod
+        } = req.body;
+
+        // Strict amount validation
         if (
-            amount === undefined ||
-            !Number.isFinite(Number(amount)) ||
-            Number(amount) < 100 ||
-            Number(amount) > 10000000
+            typeof amount !== "number" ||
+            !Number.isFinite(amount) ||
+            amount < MIN_TOPUP_AMOUNT ||
+            amount > MAX_TOPUP_AMOUNT
         ) {
             return res.status(400).json({
                 success: false,
@@ -21,6 +66,7 @@ const createTopUpRequest = async (req, res) => {
             });
         }
 
+        // Payment reference validation
         if (
             typeof paymentReference !== "string" ||
             !paymentReference.trim() ||
@@ -32,46 +78,96 @@ const createTopUpRequest = async (req, res) => {
             });
         }
 
-        const method = paymentMethod || "bank_transfer";
+        // Payment method validation
+        const method = paymentMethod === undefined
+            ? "bank_transfer"
+            : paymentMethod;
 
-        if (!["bank_transfer", "payhere"].includes(method)) {
+        if (
+            typeof method !== "string" ||
+            !["bank_transfer", "payhere"].includes(method)
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid payment method."
             });
         }
 
-        const provider = await Provider.findById(req.user.id);
+        const normalizedReference = paymentReference.trim();
 
-        if (!provider || provider.role !== "provider") {
+        // Find provider
+        const provider = await Provider.findById(req.user.id)
+            .select("_id isBlocked adminAccessStatus");
+
+        if (!provider) {
             return res.status(404).json({
                 success: false,
                 message: "Provider account not found."
             });
         }
 
-        if (provider.isBlocked || provider.adminAccessStatus === "suspended") {
+        if (
+            provider.isBlocked ||
+            provider.adminAccessStatus === "suspended"
+        ) {
             return res.status(403).json({
                 success: false,
                 message: "Your account cannot submit wallet requests."
             });
         }
 
+        // Prevent reuse of an existing payment reference
+        const existingRequest = await WalletTopUp.findOne({
+            provider: provider._id,
+            paymentReference: normalizedReference
+        }).select("_id status");
+
+        if (existingRequest) {
+            return res.status(409).json({
+                success: false,
+                message: "This payment reference has already been submitted."
+            });
+        }
+
         const topUp = await WalletTopUp.create({
             provider: provider._id,
-            amount: Number(amount),
+            amount,
             paymentMethod: method,
-            paymentReference: paymentReference.trim()
+            paymentReference: normalizedReference
         });
+
+        // Return only safe fields
+        const responseTopUp = {
+            _id: topUp._id,
+            amount: topUp.amount,
+            paymentMethod: topUp.paymentMethod,
+            paymentReference: topUp.paymentReference,
+            status: topUp.status,
+            createdAt: topUp.createdAt
+        };
 
         return res.status(201).json({
             success: true,
             message: "Wallet top-up request submitted. Waiting for admin approval.",
-            topUp
+            topUp: responseTopUp
         });
 
     } catch (error) {
         console.error("Create top-up request error:", error);
+
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid top-up request information."
+            });
+        }
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This payment reference has already been submitted."
+            });
+        }
 
         return res.status(500).json({
             success: false,
@@ -81,11 +177,20 @@ const createTopUpRequest = async (req, res) => {
 };
 
 
-// Provider views their wallet balance and transaction history
+// PROVIDER VIEWS THEIR WALLET BALANCE AND TRANSACTION HISTORY
 const getMyWallet = async (req, res) => {
     try {
+        if (!isValidProviderRequest(req)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid provider authentication."
+            });
+        }
+
         const provider = await Provider.findById(req.user.id)
-            .select("walletBalance totalCommissionPaid totalWalletTopUps isActive");
+            .select(
+                "+walletBalance +totalCommissionPaid +totalWalletTopUps isActive"
+            );
 
         if (!provider) {
             return res.status(404).json({
@@ -94,29 +199,48 @@ const getMyWallet = async (req, res) => {
             });
         }
 
+        // Retrieve only this provider's wallet transactions
         const transactions = await WalletTransaction.find({
             provider: provider._id
         })
-            .sort({ createdAt: -1 })
+            .select(
+                "type direction amount balanceBefore balanceAfter description createdAt booking"
+            )
+            .populate({
+                path: "booking",
+                select: "bookingNumber"
+            })
+            .sort({
+                createdAt: -1,
+                _id: -1
+            })
             .limit(50)
-            .populate("booking", "bookingNumber")
-            .select("-__v");
+            .lean();
 
+        // Retrieve only this provider's top-up requests
         const topUps = await WalletTopUp.find({
             provider: provider._id
         })
-            .sort({ createdAt: -1 })
+            .select(
+                "amount paymentMethod paymentReference receiptImage status adminNote reviewedAt createdAt"
+            )
+            .sort({
+                createdAt: -1,
+                _id: -1
+            })
             .limit(20)
-            .select("-__v");
+            .lean();
 
         return res.status(200).json({
             success: true,
+
             wallet: {
                 balance: provider.walletBalance,
                 totalCommissionPaid: provider.totalCommissionPaid,
                 totalWalletTopUps: provider.totalWalletTopUps,
                 isActive: provider.isActive
             },
+
             transactions,
             topUpRequests: topUps
         });
@@ -132,11 +256,20 @@ const getMyWallet = async (req, res) => {
 };
 
 
-// Provider earnings dashboard
+// PROVIDER EARNINGS DASHBOARD
 const getProviderEarnings = async (req, res) => {
     try {
+        if (!isValidProviderRequest(req)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid provider authentication."
+            });
+        }
+
         const provider = await Provider.findById(req.user.id)
-            .select("walletBalance totalCommissionPaid totalWalletTopUps");
+            .select(
+                "+walletBalance +totalCommissionPaid +totalWalletTopUps"
+            );
 
         if (!provider) {
             return res.status(404).json({
@@ -145,7 +278,6 @@ const getProviderEarnings = async (req, res) => {
             });
         }
 
-        // Calculate completed booking earnings
         const earnings = await Booking.aggregate([
             {
                 $match: {
@@ -156,10 +288,17 @@ const getProviderEarnings = async (req, res) => {
             {
                 $group: {
                     _id: null,
-                    totalCompletedBookings: { $sum: 1 },
-                    totalServiceRevenue: {
-                        $sum: { $ifNull: ["$finalPrice", 0] }
+
+                    totalCompletedBookings: {
+                        $sum: 1
                     },
+
+                    totalServiceRevenue: {
+                        $sum: {
+                            $ifNull: ["$finalPrice", 0]
+                        }
+                    },
+
                     averageServicePrice: {
                         $avg: "$finalPrice"
                     }
@@ -175,24 +314,25 @@ const getProviderEarnings = async (req, res) => {
 
         return res.status(200).json({
             success: true,
+
             earnings: {
                 totalCompletedBookings:
                     summary.totalCompletedBookings,
 
                 totalServiceRevenue:
-                    Number(summary.totalServiceRevenue.toFixed(2)),
+                    roundMoney(summary.totalServiceRevenue),
 
                 averageServicePrice:
-                    Number((summary.averageServicePrice || 0).toFixed(2)),
+                    roundMoney(summary.averageServicePrice),
 
                 totalCommissionPaid:
-                    provider.totalCommissionPaid,
+                    roundMoney(provider.totalCommissionPaid),
 
                 walletBalance:
-                    provider.walletBalance,
+                    roundMoney(provider.walletBalance),
 
                 totalWalletTopUps:
-                    provider.totalWalletTopUps
+                    roundMoney(provider.totalWalletTopUps)
             }
         });
 
@@ -207,10 +347,18 @@ const getProviderEarnings = async (req, res) => {
 };
 
 
-// Provider monthly earnings report
+// PROVIDER MONTHLY EARNINGS REPORT
 const getProviderMonthlyEarnings = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id);
+        if (!isValidProviderRequest(req)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid provider authentication."
+            });
+        }
+
+        const provider = await Provider.findById(req.user.id)
+            .select("_id");
 
         if (!provider) {
             return res.status(404).json({
@@ -219,12 +367,15 @@ const getProviderMonthlyEarnings = async (req, res) => {
             });
         }
 
+        // Group completed booking revenue by completion month
         const monthlyEarnings = await Booking.aggregate([
             {
                 $match: {
                     provider: provider._id,
                     status: "completed",
-                    completedAt: { $ne: null }
+                    completedAt: {
+                        $ne: null
+                    }
                 }
             },
             {
@@ -233,33 +384,35 @@ const getProviderMonthlyEarnings = async (req, res) => {
                         year: {
                             $year: {
                                 date: "$completedAt",
-                                timezone: "Asia/Colombo"
+                                timezone: TIME_ZONE
                             }
                         },
                         month: {
                             $month: {
                                 date: "$completedAt",
-                                timezone: "Asia/Colombo"
+                                timezone: TIME_ZONE
                             }
                         }
                     },
-                    totalCompletedBookings: { $sum: 1 },
-                    totalServiceRevenue: {
-                        $sum: { $ifNull: ["$finalPrice", 0] }
+
+                    totalCompletedBookings: {
+                        $sum: 1
                     },
+
+                    totalServiceRevenue: {
+                        $sum: {
+                            $ifNull: ["$finalPrice", 0]
+                        }
+                    },
+
                     averageServicePrice: {
                         $avg: "$finalPrice"
                     }
                 }
-            },
-            {
-                $sort: {
-                    "_id.year": -1,
-                    "_id.month": -1
-                }
             }
         ]);
 
+        // Group commission transactions by transaction creation month
         const monthlyCommission = await WalletTransaction.aggregate([
             {
                 $match: {
@@ -274,48 +427,78 @@ const getProviderMonthlyEarnings = async (req, res) => {
                         year: {
                             $year: {
                                 date: "$createdAt",
-                                timezone: "Asia/Colombo"
+                                timezone: TIME_ZONE
                             }
                         },
                         month: {
                             $month: {
                                 date: "$createdAt",
-                                timezone: "Asia/Colombo"
+                                timezone: TIME_ZONE
                             }
                         }
                     },
-                    totalCommissionPaid: { $sum: "$amount" }
+
+                    totalCommissionPaid: {
+                        $sum: "$amount"
+                    }
                 }
             }
         ]);
 
-        const commissionMap = new Map(
-            monthlyCommission.map(item => [
-                `${item._id.year}-${item._id.month}`,
-                item.totalCommissionPaid
-            ])
-        );
+        // Merge revenue and commission month records
+        const reportMap = new Map();
 
-        const report = monthlyEarnings.map(item => {
+        for (const item of monthlyEarnings) {
             const key = `${item._id.year}-${item._id.month}`;
 
-            return {
+            reportMap.set(key, {
                 year: item._id.year,
                 month: item._id.month,
+
                 totalCompletedBookings:
                     item.totalCompletedBookings,
+
                 totalServiceRevenue:
-                    Number(item.totalServiceRevenue.toFixed(2)),
+                    roundMoney(item.totalServiceRevenue),
+
                 averageServicePrice:
-                    Number((item.averageServicePrice || 0).toFixed(2)),
-                totalCommissionPaid:
-                    Number((commissionMap.get(key) || 0).toFixed(2))
-            };
-        });
+                    roundMoney(item.averageServicePrice),
+
+                totalCommissionPaid: 0
+            });
+        }
+
+        for (const item of monthlyCommission) {
+            const key = `${item._id.year}-${item._id.month}`;
+
+            if (!reportMap.has(key)) {
+                reportMap.set(key, {
+                    year: item._id.year,
+                    month: item._id.month,
+                    totalCompletedBookings: 0,
+                    totalServiceRevenue: 0,
+                    averageServicePrice: 0,
+                    totalCommissionPaid: 0
+                });
+            }
+
+            reportMap.get(key).totalCommissionPaid =
+                roundMoney(item.totalCommissionPaid);
+        }
+
+        const report = Array.from(reportMap.values())
+            .sort((a, b) => {
+                if (b.year !== a.year) {
+                    return b.year - a.year;
+                }
+
+                return b.month - a.month;
+            });
 
         return res.status(200).json({
             success: true,
             count: report.length,
+            timezone: TIME_ZONE,
             monthlyEarnings: report
         });
 
@@ -328,7 +511,6 @@ const getProviderMonthlyEarnings = async (req, res) => {
         });
     }
 };
-
 
 
 module.exports = {

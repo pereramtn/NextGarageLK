@@ -112,25 +112,26 @@ const providerSchema = new mongoose.Schema(
 
         // Uploaded verification documents
         documents: {
-            nicFront: {
-                type: String,
-                default: null
+            type: {
+                nicFront: {
+                    type: String,
+                    default: null
+                },
+                nicBack: {
+                    type: String,
+                    default: null
+                },
+                garagePhoto: {
+                    type: String,
+                    default: null
+                },
+                businessDocument: {
+                    type: String,
+                    default: null
+                }
             },
-
-            nicBack: {
-                type: String,
-                default: null
-            },
-
-            garagePhoto: {
-                type: String,
-                default: null
-            },
-
-            businessDocument: {
-                type: String,
-                default: null
-            }
+            default: {},
+            select: false
         },
 
         rejectionReason: {
@@ -219,21 +220,24 @@ const providerSchema = new mongoose.Schema(
         // Provider wallet
         walletBalance: {
             type: Number,
-            default: 0
+            default: 0,
+            select: false
         },
 
         // Total commission deducted from provider wallet
         totalCommissionPaid: {
             type: Number,
             default: 0,
-            min: 0
+            min: 0,
+            select: false
         },
 
         // Total verified wallet top-ups
         totalWalletTopUps: {
             type: Number,
             default: 0,
-            min: 0
+            min: 0,
+            select: false
         },
     },
 

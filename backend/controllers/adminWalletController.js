@@ -5,14 +5,38 @@ const WalletTopUp = require("../models/WalletTopUp");
 const WalletTransaction = require("../models/WalletTransaction");
 const Provider = require("../models/Provider");
 
-// Get all pending top-up requests
+
+// SAFE ADMIN ID VALIDATION
+const isValidAdminId = (adminId) => {
+    return mongoose.isValidObjectId(adminId);
+};
+
+
+// GET ALL PENDING TOP-UP REQUESTS
 const getPendingTopUps = async (req, res) => {
     try {
+        if (!isValidAdminId(req.user.id)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid admin account."
+            });
+        }
+
         const requests = await WalletTopUp.find({
             status: "pending"
         })
-            .populate("provider", "name phone businessName walletBalance")
-            .sort({ createdAt: 1 });
+            .select(
+                "provider amount paymentMethod paymentReference receiptImage status adminNote createdAt"
+            )
+            .populate({
+                path: "provider",
+                select: "name phone businessName +walletBalance"
+            })
+            .sort({
+                createdAt: 1,
+                _id: 1
+            })
+            .lean();
 
         return res.status(200).json({
             success: true,
@@ -31,12 +55,19 @@ const getPendingTopUps = async (req, res) => {
 };
 
 
-// Approve a top-up and credit the provider wallet
+// APPROVE A TOP-UP AND CREDIT PROVIDER WALLET
 const approveTopUp = async (req, res) => {
     let session;
 
     try {
         const { id } = req.params;
+
+        if (!isValidAdminId(req.user.id)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid admin account."
+            });
+        }
 
         if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({
@@ -51,7 +82,7 @@ const approveTopUp = async (req, res) => {
 
         await session.withTransaction(async () => {
 
-            // Find a request that is still pending
+            // Find only a pending request
             const topUp = await WalletTopUp.findOne({
                 _id: id,
                 status: "pending"
@@ -61,23 +92,59 @@ const approveTopUp = async (req, res) => {
                 throw new Error("TOPUP_NOT_PENDING");
             }
 
+            // Validate amount before wallet credit
+            if (
+                typeof topUp.amount !== "number" ||
+                !Number.isFinite(topUp.amount) ||
+                topUp.amount <= 0
+            ) {
+                throw new Error("INVALID_TOPUP_AMOUNT");
+            }
+
             const provider = await Provider.findById(
                 topUp.provider
-            ).session(session);
+            )
+                .select("+walletBalance +totalWalletTopUps")
+                .session(session);
 
             if (!provider) {
                 throw new Error("PROVIDER_NOT_FOUND");
             }
 
-            const balanceBefore = Number(provider.walletBalance || 0);
+            const balanceBefore = Number(
+                provider.walletBalance || 0
+            );
+
+            const currentTotalTopUps = Number(
+                provider.totalWalletTopUps || 0
+            );
+
+            if (
+                !Number.isFinite(balanceBefore) ||
+                !Number.isFinite(currentTotalTopUps)
+            ) {
+                throw new Error("INVALID_WALLET_BALANCE");
+            }
 
             const balanceAfter = Math.round(
-                (balanceBefore + topUp.amount + Number.EPSILON) * 100
+                (
+                    balanceBefore +
+                    topUp.amount +
+                    Number.EPSILON
+                ) * 100
+            ) / 100;
+
+            const totalTopUpsAfter = Math.round(
+                (
+                    currentTotalTopUps +
+                    topUp.amount +
+                    Number.EPSILON
+                ) * 100
             ) / 100;
 
             const now = new Date();
 
-            // Atomically change request status
+            // Atomically mark request as approved
             const updatedTopUp = await WalletTopUp.findOneAndUpdate(
                 {
                     _id: topUp._id,
@@ -101,9 +168,11 @@ const approveTopUp = async (req, res) => {
                 throw new Error("TOPUP_NOT_PENDING");
             }
 
-            // Credit provider wallet
-            const updatedProvider = await Provider.findByIdAndUpdate(
-                provider._id,
+            // Credit wallet and update total top-ups
+            const updatedProvider = await Provider.findOneAndUpdate(
+                {
+                    _id: provider._id
+                },
                 {
                     $inc: {
                         walletBalance: topUp.amount,
@@ -121,7 +190,7 @@ const approveTopUp = async (req, res) => {
                 throw new Error("PROVIDER_UPDATE_FAILED");
             }
 
-            // Create wallet transaction record
+            // Create a unique wallet transaction
             const transaction = await WalletTransaction.create(
                 [{
                     provider: provider._id,
@@ -132,15 +201,21 @@ const approveTopUp = async (req, res) => {
                     balanceBefore,
                     balanceAfter,
                     idempotencyKey: `topup:${topUp._id}`,
-                    description: `Approved wallet top-up. Reference: ${topUp.paymentReference}`,
+                    description: "Admin-approved wallet top-up.",
                     createdBy: req.user.id
                 }],
-                { session }
+                {
+                    session
+                }
             );
 
-            // Link wallet transaction to top-up request
-            updatedTopUp.walletTransaction = transaction[0]._id;
-            await updatedTopUp.save({ session });
+            // Link transaction to top-up request
+            updatedTopUp.walletTransaction =
+                transaction[0]._id;
+
+            await updatedTopUp.save({
+                session
+            });
 
             result = {
                 requestId: updatedTopUp._id,
@@ -161,7 +236,7 @@ const approveTopUp = async (req, res) => {
         console.error("Approve top-up error:", error);
 
         if (error.message === "TOPUP_NOT_PENDING") {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
                 message: "Top-up request not found or already processed."
             });
@@ -171,6 +246,23 @@ const approveTopUp = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Provider account not found."
+            });
+        }
+
+        if (
+            error.message === "INVALID_TOPUP_AMOUNT" ||
+            error.message === "INVALID_WALLET_BALANCE"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid top-up or wallet balance information."
+            });
+        }
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This top-up transaction has already been processed."
             });
         }
 
@@ -187,11 +279,18 @@ const approveTopUp = async (req, res) => {
 };
 
 
-// Reject a top-up request
+// REJECT A TOP-UP REQUEST
 const rejectTopUp = async (req, res) => {
     try {
         const { id } = req.params;
         const { adminNote } = req.body;
+
+        if (!isValidAdminId(req.user.id)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid admin account."
+            });
+        }
 
         if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({
@@ -202,7 +301,10 @@ const rejectTopUp = async (req, res) => {
 
         if (
             adminNote !== undefined &&
-            (typeof adminNote !== "string" || adminNote.trim().length > 500)
+            (
+                typeof adminNote !== "string" ||
+                adminNote.trim().length > 500
+            )
         ) {
             return res.status(400).json({
                 success: false,
@@ -218,7 +320,7 @@ const rejectTopUp = async (req, res) => {
             {
                 $set: {
                     status: "rejected",
-                    adminNote: adminNote ? adminNote.trim() : "",
+                    adminNote: adminNote?.trim() || "",
                     reviewedBy: req.user.id,
                     reviewedAt: new Date()
                 }
@@ -227,10 +329,14 @@ const rejectTopUp = async (req, res) => {
                 new: true,
                 runValidators: true
             }
-        );
+        )
+            .select(
+                "_id status adminNote reviewedAt createdAt"
+            )
+            .lean();
 
         if (!topUp) {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
                 message: "Top-up request not found or already processed."
             });

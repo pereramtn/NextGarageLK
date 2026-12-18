@@ -88,12 +88,21 @@ const uploadProviderImages = async (req, res) => {
         }
 
         if (garageImages.length > 0) {
-            const newImages = garageImages.map(
-                file => `/uploads/provider-images/${file.filename}`
-            );
+    const currentGarageImages = provider.garageImages || [];
 
-            provider.garageImages.push(...newImages);
-        }
+    if (currentGarageImages.length + garageImages.length > 2) {
+        return res.status(400).json({
+            success: false,
+            message: "You can upload a maximum of 2 garage images."
+        });
+    }
+
+    const newImages = garageImages.map(
+        file => `/uploads/provider-images/${file.filename}`
+    );
+
+    provider.garageImages.push(...newImages);
+}
 
         await provider.save();
 

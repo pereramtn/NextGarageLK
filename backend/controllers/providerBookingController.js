@@ -1,10 +1,30 @@
 
+const mongoose = require("mongoose");
+
 const Booking = require("../models/Booking");
 const Provider = require("../models/Provider");
 
 const {
     notifyCustomer
 } = require("../services/notificationService");
+
+
+// Validate MongoDB ObjectId
+const isValidId = (id) => {
+    return typeof id === "string" &&
+        mongoose.isValidObjectId(id);
+};
+
+
+// Safely send customer notifications
+const sendCustomerNotification = async (data) => {
+    try {
+        await notifyCustomer(data);
+    } catch (error) {
+        console.error("Customer notification error:", error);
+    }
+};
+
 
 // Check whether provider is eligible to handle bookings
 const getEligibleProvider = async (providerId) => {
@@ -17,15 +37,53 @@ const getEligibleProvider = async (providerId) => {
         isActive: true,
         adminAccessStatus: "allowed",
         isBlocked: false
-    });
+    }).select("_id");
 };
 
-// View bookings received by logged-in provider
 
+// Validate optional search filters
+const validateOptionalQueryString = (
+    value,
+    fieldName,
+    maxLength
+) => {
+    if (value === undefined) {
+        return {
+            valid: true,
+            value: null
+        };
+    }
+
+    if (
+        typeof value !== "string" ||
+        value.trim().length === 0 ||
+        value.trim().length > maxLength
+    ) {
+        return {
+            valid: false,
+            message: `Invalid ${fieldName}.`
+        };
+    }
+
+    return {
+        valid: true,
+        value: value.trim()
+    };
+};
+
+
+// Escape special regex characters
+const escapeRegex = (value) => {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
+
+// VIEW BOOKINGS RECEIVED BY LOGGED-IN PROVIDER
 
 const getProviderBookings = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id);
+        const provider = await Provider.findById(req.user.id)
+            .select("_id");
 
         if (!provider) {
             return res.status(404).json({
@@ -40,8 +98,8 @@ const getProviderBookings = async (req, res) => {
             endDate,
             search,
             vehicleType,
-            page = 1,
-            limit = 10,
+            page = "1",
+            limit = "10",
             sort = "newest"
         } = req.query;
 
@@ -49,7 +107,7 @@ const getProviderBookings = async (req, res) => {
             provider: provider._id
         };
 
-        // Status filter
+        // Validate status
         const validStatuses = [
             "pending",
             "accepted",
@@ -61,8 +119,11 @@ const getProviderBookings = async (req, res) => {
             "cancelled"
         ];
 
-        if (status) {
-            if (!validStatuses.includes(status)) {
+        if (status !== undefined) {
+            if (
+                typeof status !== "string" ||
+                !validStatuses.includes(status)
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Invalid booking status."
@@ -72,13 +133,23 @@ const getProviderBookings = async (req, res) => {
             filter.status = status;
         }
 
-        // Search booking number, customer name or phone
-        if (search && search.trim()) {
-            const searchTerm = search.trim();
+        // Validate search
+        const searchValidation = validateOptionalQueryString(
+            search,
+            "search value",
+            100
+        );
 
-            const escapedSearch = searchTerm.replace(
-                /[.*+?^${}()|[\]\\]/g,
-                "\\$&"
+        if (!searchValidation.valid) {
+            return res.status(400).json({
+                success: false,
+                message: searchValidation.message
+            });
+        }
+
+        if (searchValidation.value) {
+            const escapedSearch = escapeRegex(
+                searchValidation.value
             );
 
             filter.$or = [
@@ -103,28 +174,61 @@ const getProviderBookings = async (req, res) => {
             ];
         }
 
-        // Vehicle type filter
-        if (vehicleType && vehicleType.trim()) {
+        // Validate vehicle type
+        const vehicleValidation = validateOptionalQueryString(
+            vehicleType,
+            "vehicle type",
+            50
+        );
+
+        if (!vehicleValidation.valid) {
+            return res.status(400).json({
+                success: false,
+                message: vehicleValidation.message
+            });
+        }
+
+        if (vehicleValidation.value) {
             filter.vehicleType = {
-                $regex: vehicleType.trim().replace(
-                    /[.*+?^${}()|[\]\\]/g,
-                    "\\$&"
-                ),
+                $regex: escapeRegex(vehicleValidation.value),
                 $options: "i"
             };
         }
 
-        // Date filter
-        if (startDate || endDate) {
+        // Validate dates
+        if (
+            startDate !== undefined ||
+            endDate !== undefined
+        ) {
             const dateFilter = {};
 
-            if (startDate) {
-                const start = new Date(startDate);
+            const parseDate = (value) => {
+                if (
+                    typeof value !== "string" ||
+                    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+                ) {
+                    return null;
+                }
 
-                if (Number.isNaN(start.getTime())) {
+                const date = new Date(`${value}T00:00:00`);
+
+                if (
+                    Number.isNaN(date.getTime()) ||
+                    date.toISOString().slice(0, 10) !== value
+                ) {
+                    return null;
+                }
+
+                return date;
+            };
+
+            if (startDate !== undefined) {
+                const start = parseDate(startDate);
+
+                if (!start) {
                     return res.status(400).json({
                         success: false,
-                        message: "Invalid start date."
+                        message: "Invalid start date. Use YYYY-MM-DD."
                     });
                 }
 
@@ -132,13 +236,13 @@ const getProviderBookings = async (req, res) => {
                 dateFilter.$gte = start;
             }
 
-            if (endDate) {
-                const end = new Date(endDate);
+            if (endDate !== undefined) {
+                const end = parseDate(endDate);
 
-                if (Number.isNaN(end.getTime())) {
+                if (!end) {
                     return res.status(400).json({
                         success: false,
-                        message: "Invalid end date."
+                        message: "Invalid end date. Use YYYY-MM-DD."
                     });
                 }
 
@@ -160,25 +264,41 @@ const getProviderBookings = async (req, res) => {
             filter.createdAt = dateFilter;
         }
 
-        // Pagination validation
-        const currentPage = Number(page);
-        const pageSize = Number(limit);
-
+        // Validate pagination
         if (
-            !Number.isInteger(currentPage) ||
-            currentPage < 1 ||
-            !Number.isInteger(pageSize) ||
-            pageSize < 1 ||
-            pageSize > 100
+            typeof page !== "string" ||
+            typeof limit !== "string"
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Page must be positive and limit must be between 1 and 100."
+                message: "Invalid pagination values."
             });
         }
 
-        // Sorting
-        if (!["newest", "oldest"].includes(sort)) {
+        const currentPage = Number(page);
+        const pageSize = Number(limit);
+
+        const skip = (currentPage - 1) * pageSize;
+
+        if (
+            !Number.isSafeInteger(currentPage) ||
+            currentPage < 1 ||
+            !Number.isSafeInteger(pageSize) ||
+            pageSize < 1 ||
+            pageSize > 100 ||
+            !Number.isSafeInteger(skip)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination values."
+            });
+        }
+
+        // Validate sorting
+        if (
+            typeof sort !== "string" ||
+            !["newest", "oldest"].includes(sort)
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Sort must be newest or oldest."
@@ -193,14 +313,16 @@ const getProviderBookings = async (req, res) => {
                 "serviceName category basePrice priceType"
             )
             .sort({
-                createdAt: sort === "newest" ? -1 : 1
+                createdAt: sort === "newest" ? -1 : 1,
+                _id: sort === "newest" ? -1 : 1
             })
-            .skip((currentPage - 1) * pageSize)
+            .skip(skip)
             .limit(pageSize);
 
         return res.status(200).json({
             success: true,
             count: bookings.length,
+
             pagination: {
                 currentPage,
                 pageSize,
@@ -220,14 +342,16 @@ const getProviderBookings = async (req, res) => {
                         ? currentPage - 1
                         : null
             },
+
             filters: {
                 status: status || "all",
-                search: search || "",
-                vehicleType: vehicleType || "all",
+                search: searchValidation.value || "",
+                vehicleType: vehicleValidation.value || "all",
                 startDate: startDate || null,
                 endDate: endDate || null,
                 sort
             },
+
             bookings
         });
 
@@ -242,10 +366,12 @@ const getProviderBookings = async (req, res) => {
 };
 
 
-// View individual booking details
+// VIEW INDIVIDUAL BOOKING DETAILS
+
 const getProviderBookingDetails = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id);
+        const provider = await Provider.findById(req.user.id)
+            .select("_id");
 
         if (!provider) {
             return res.status(404).json({
@@ -256,7 +382,7 @@ const getProviderBookingDetails = async (req, res) => {
 
         const { id } = req.params;
 
-        if (!id || !id.match(/^[0-9a-fA-F]{24}$/)) {
+        if (!isValidId(id)) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid booking ID."
@@ -289,17 +415,22 @@ const getProviderBookingDetails = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Get provider booking details error:", error);
+
         return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to retrieve booking details."
         });
     }
 };
 
-// Get booking statistics for logged-in provider
+
+// GET BOOKING STATISTICS
+
 const getProviderBookingStatistics = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id);
+        const provider = await Provider.findById(req.user.id)
+            .select("_id");
 
         if (!provider) {
             return res.status(404).json({
@@ -317,7 +448,9 @@ const getProviderBookingStatistics = async (req, res) => {
             {
                 $group: {
                     _id: "$status",
-                    count: { $sum: 1 }
+                    count: {
+                        $sum: 1
+                    }
                 }
             }
         ]);
@@ -335,8 +468,15 @@ const getProviderBookingStatistics = async (req, res) => {
         };
 
         statistics.forEach((item) => {
-            bookingStatistics[item._id] = item.count;
-            bookingStatistics.totalBookings += item.count;
+            if (
+                Object.prototype.hasOwnProperty.call(
+                    bookingStatistics,
+                    item._id
+                )
+            ) {
+                bookingStatistics[item._id] = item.count;
+                bookingStatistics.totalBookings += item.count;
+            }
         });
 
         return res.status(200).json({
@@ -345,19 +485,27 @@ const getProviderBookingStatistics = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Get provider booking statistics error:", error);
+
         return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to retrieve booking statistics."
         });
     }
 };
 
 
+// ACCEPT A BOOKING
 
-
-// Accept a booking
 const acceptBooking = async (req, res) => {
     try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
         const provider = await getEligibleProvider(req.user.id);
 
         if (!provider) {
@@ -392,6 +540,7 @@ const acceptBooking = async (req, res) => {
             });
         }
 
+        // Check provider eligibility again
         const stillEligible = await getEligibleProvider(req.user.id);
 
         if (!stillEligible) {
@@ -415,7 +564,7 @@ const acceptBooking = async (req, res) => {
             });
         }
 
-        await notifyCustomer({
+        await sendCustomerNotification({
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
             title: "Booking Accepted",
@@ -423,23 +572,34 @@ const acceptBooking = async (req, res) => {
             type: "booking_accepted"
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Booking accepted successfully.",
             booking
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Accept booking error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to accept booking."
         });
     }
 };
 
-// Reject a booking
+
+// REJECT A BOOKING
+
 const rejectBooking = async (req, res) => {
     try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
         const provider = await getEligibleProvider(req.user.id);
 
         if (!provider) {
@@ -449,16 +609,22 @@ const rejectBooking = async (req, res) => {
             });
         }
 
-        const reason = req.body.reason
-            ? String(req.body.reason).trim()
-            : "";
+        const { reason } = req.body;
 
-        if (reason.length > 500) {
+        if (
+            reason !== undefined &&
+            (
+                typeof reason !== "string" ||
+                reason.trim().length > 500
+            )
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Rejection reason cannot exceed 500 characters."
+                message: "Rejection reason must be text and cannot exceed 500 characters."
             });
         }
+
+        const safeReason = reason ? reason.trim() : "";
 
         const booking = await Booking.findOneAndUpdate(
             {
@@ -469,7 +635,7 @@ const rejectBooking = async (req, res) => {
             {
                 $set: {
                     status: "rejected",
-                    rejectionReason: reason,
+                    rejectionReason: safeReason,
                     providerResponseAt: new Date()
                 }
             },
@@ -486,33 +652,44 @@ const rejectBooking = async (req, res) => {
             });
         }
 
-        await notifyCustomer({
+        await sendCustomerNotification({
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
             title: "Booking Rejected",
-            message: reason
-                ? `Your booking was rejected. Reason: ${reason}`
+            message: safeReason
+                ? `Your booking was rejected. Reason: ${safeReason}`
                 : "Your booking has been rejected by the service provider.",
             type: "booking_rejected"
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Booking rejected successfully.",
             booking
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Reject booking error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to reject booking."
         });
     }
 };
 
-// Start service
+
+// START SERVICE
+
 const startService = async (req, res) => {
     try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
         const provider = await getEligibleProvider(req.user.id);
 
         if (!provider) {
@@ -547,7 +724,7 @@ const startService = async (req, res) => {
             });
         }
 
-        await notifyCustomer({
+        await sendCustomerNotification({
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
             title: "Service Started",
@@ -555,23 +732,34 @@ const startService = async (req, res) => {
             type: "service_started"
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Service started successfully.",
             booking
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Start service error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to start service."
         });
     }
 };
 
-// Submit final service price
+
+// SUBMIT FINAL SERVICE PRICE
+
 const submitFinalPrice = async (req, res) => {
     try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
         const provider = await getEligibleProvider(req.user.id);
 
         if (!provider) {
@@ -581,18 +769,16 @@ const submitFinalPrice = async (req, res) => {
             });
         }
 
-        const finalPrice = Number(req.body.finalPrice);
+        const { finalPrice } = req.body;
 
         if (
-            req.body.finalPrice === undefined ||
-            req.body.finalPrice === null ||
-            req.body.finalPrice === "" ||
+            typeof finalPrice !== "number" ||
             !Number.isFinite(finalPrice) ||
             finalPrice < 0
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Please provide a valid final price (zero or greater)."
+                message: "Please provide a valid final price as a number (zero or greater)."
             });
         }
 
@@ -627,7 +813,7 @@ const submitFinalPrice = async (req, res) => {
             });
         }
 
-        await notifyCustomer({
+        await sendCustomerNotification({
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
             title: "Final Price Submitted",
@@ -635,19 +821,22 @@ const submitFinalPrice = async (req, res) => {
             type: "price_submitted"
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Final price submitted. Waiting for customer confirmation.",
             booking
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Submit final price error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Unable to submit final service price."
         });
     }
 };
+
 
 module.exports = {
     getProviderBookings,

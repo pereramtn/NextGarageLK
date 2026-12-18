@@ -4,20 +4,40 @@ const mongoose = require("mongoose");
 const Notification = require("../models/Notification");
 const Booking = require("../models/Booking");
 
-// Provider views their notifications
+
+// SAFE NOTIFICATION RESPONSE FIELDS
+const notificationFields =
+    "title message type booking isRead readAt createdAt";
+
+
+// PROVIDER VIEWS THEIR NOTIFICATIONS
 const getProviderNotifications = async (req, res) => {
     try {
-        const notifications = await Notification.find({
+        const providerId = req.user.id;
+
+        if (!mongoose.isValidObjectId(providerId)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid provider account."
+            });
+        }
+
+        const notificationFilter = {
             recipientRole: "provider",
-            recipientId: req.user.id
-        })
+            recipientId: providerId
+        };
+
+        const notifications = await Notification.find(
+            notificationFilter
+        )
+            .select(notificationFields)
             .populate("booking", "bookingNumber status")
-            .sort({ createdAt: -1 })
-            .limit(50);
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(50)
+            .lean();
 
         const unreadCount = await Notification.countDocuments({
-            recipientRole: "provider",
-            recipientId: req.user.id,
+            ...notificationFilter,
             isRead: false
         });
 
@@ -39,10 +59,18 @@ const getProviderNotifications = async (req, res) => {
 };
 
 
-// Provider marks one notification as read
+// PROVIDER MARKS ONE NOTIFICATION AS READ
 const markProviderNotificationRead = async (req, res) => {
     try {
         const { id } = req.params;
+        const providerId = req.user.id;
+
+        if (!mongoose.isValidObjectId(providerId)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid provider account."
+            });
+        }
 
         if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({
@@ -51,11 +79,18 @@ const markProviderNotificationRead = async (req, res) => {
             });
         }
 
-        const notification = await Notification.findOneAndUpdate(
+        const notificationFilter = {
+            _id: id,
+            recipientRole: "provider",
+            recipientId: providerId
+        };
+
+        // Update only if the notification is currently unread.
+        // This preserves the original readAt timestamp.
+        let notification = await Notification.findOneAndUpdate(
             {
-                _id: id,
-                recipientRole: "provider",
-                recipientId: req.user.id
+                ...notificationFilter,
+                isRead: false
             },
             {
                 $set: {
@@ -64,25 +99,39 @@ const markProviderNotificationRead = async (req, res) => {
                 }
             },
             {
-                new: true
+                new: true,
+                runValidators: true
             }
-        );
+        )
+            .select(notificationFields)
+            .lean();
 
+        // Check whether it was already read or does not belong to provider.
         if (!notification) {
-            return res.status(404).json({
-                success: false,
-                message: "Notification not found."
-            });
+            notification = await Notification.findOne(
+                notificationFilter
+            )
+                .select(notificationFields)
+                .lean();
+
+            if (!notification) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Notification not found."
+                });
+            }
         }
 
         return res.status(200).json({
             success: true,
-            message: "Notification marked as read.",
+            message: notification.isRead
+                ? "Notification is already marked as read."
+                : "Notification marked as read.",
             notification
         });
 
     } catch (error) {
-        console.error("Mark notification read error:", error);
+        console.error("Mark provider notification read error:", error);
 
         return res.status(500).json({
             success: false,
@@ -92,29 +141,36 @@ const markProviderNotificationRead = async (req, res) => {
 };
 
 
-// Customer views notifications for their own booking
+// CUSTOMER VIEWS NOTIFICATIONS FOR THEIR OWN BOOKING
 const getCustomerBookingNotifications = async (req, res) => {
     try {
         const { bookingNumber } = req.query;
 
-        // Get phone number from verified customer JWT
+        // Customer phone comes only from verified JWT
         const customerPhone = req.customer.phone;
 
+        // Validate booking number
         if (
             typeof bookingNumber !== "string" ||
-            !bookingNumber.trim()
+            !bookingNumber.trim() ||
+            bookingNumber.trim().length > 50
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Booking number is required."
+                message: "Please provide a valid booking number."
             });
         }
 
-        // Find only this customer's booking
+        const normalizedBookingNumber =
+            bookingNumber.trim().toUpperCase();
+
+        // Verify booking ownership
         const booking = await Booking.findOne({
-            bookingNumber: bookingNumber.trim().toUpperCase(),
-            customerPhone: customerPhone
-        }).select("_id bookingNumber");
+            bookingNumber: normalizedBookingNumber,
+            customerPhone
+        })
+            .select("_id bookingNumber")
+            .lean();
 
         if (!booking) {
             return res.status(404).json({
@@ -123,13 +179,17 @@ const getCustomerBookingNotifications = async (req, res) => {
             });
         }
 
+        // Retrieve notifications belonging to this customer and booking
         const notifications = await Notification.find({
             recipientRole: "customer",
-            customerPhone: customerPhone,
+            customerPhone,
             booking: booking._id
         })
-            .sort({ createdAt: -1 })
-            .limit(50);
+            .select(notificationFields)
+            .populate("booking", "bookingNumber status")
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(50)
+            .lean();
 
         return res.status(200).json({
             success: true,
@@ -148,6 +208,8 @@ const getCustomerBookingNotifications = async (req, res) => {
     }
 };
 
+
+// EXPORT CONTROLLERS
 
 module.exports = {
     getProviderNotifications,

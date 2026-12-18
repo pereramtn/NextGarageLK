@@ -12,7 +12,7 @@ exports.getPendingProviders = async (req, res) => {
             isPhoneVerified: true,
             isBlocked: false
         })
-        .select("-password")
+        .select("-password +documents")
         .sort({ createdAt: -1 });
 
         res.status(200).json({
@@ -22,11 +22,13 @@ exports.getPendingProviders = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
-    }
+    console.error("Get pending providers error:", error);
+
+    res.status(500).json({
+        success: false,
+        message: "Unable to retrieve pending providers."
+    });
+}
 };
 
 
@@ -34,7 +36,8 @@ exports.getPendingProviders = async (req, res) => {
 
 exports.approveProvider = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.params.id);
+        const provider = await Provider.findById(req.params.id)
+    .select("+documents");
 
         if (!provider) {
             return res.status(404).json({
@@ -101,10 +104,14 @@ exports.rejectProvider = async (req, res) => {
     try {
         const { reason } = req.body;
 
-        if (!reason || !reason.trim()) {
+        if (
+    typeof reason !== "string" ||
+    !reason.trim() ||
+    reason.trim().length > 500
+) {
             return res.status(400).json({
                 success: false,
-                message: "Rejection reason is required."
+                message: "Rejection reason is required and must be between 1 and 500 characters."
             });
         }
 
@@ -149,7 +156,11 @@ exports.suspendProvider = async (req, res) => {
     try {
         const { reason } = req.body;
 
-        if (!reason || !reason.trim()) {
+        if (
+    typeof reason !== "string" ||
+    !reason.trim() ||
+    reason.trim().length > 500
+) {
             return res.status(400).json({
                 success: false,
                 message: "Suspension reason is required."
@@ -344,7 +355,7 @@ exports.getProviderDetails = async (req, res) => {
     try {
         const { id } = req.params;
 
-        if (!require("mongoose").isValidObjectId(id)) {
+        if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid provider ID."
@@ -352,7 +363,9 @@ exports.getProviderDetails = async (req, res) => {
         }
 
         const provider = await Provider.findById(id)
-            .select("-password");
+    .select(
+        "-password +documents +walletBalance +totalCommissionPaid +totalWalletTopUps"
+    );
 
         if (!provider) {
             return res.status(404).json({

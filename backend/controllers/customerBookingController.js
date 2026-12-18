@@ -32,6 +32,28 @@ const generateBookingNumber = () => {
 };
 
 
+// Safely send notifications.
+// A notification failure must not make a successful booking or
+// wallet transaction appear to have failed.
+const safeNotify = async (notificationFunction, payload, context) => {
+    try {
+        await notificationFunction(payload);
+    } catch (error) {
+        console.error(`${context} notification error:`, error);
+    }
+};
+
+
+// Validate coordinate input
+const isValidCoordinateInput = (value) => {
+    return (
+        (typeof value === "string" || typeof value === "number") &&
+        String(value).trim() !== "" &&
+        Number.isFinite(Number(value))
+    );
+};
+
+
 // CREATE BOOKING (PUBLIC GUEST BOOKING)
 
 const createBooking = async (req, res) => {
@@ -49,30 +71,36 @@ const createBooking = async (req, res) => {
             locationAddress
         } = req.body;
 
-        // Read optional idempotency key from request header
-const idempotencyKey = req.headers["idempotency-key"];
-
-if (
-    idempotencyKey !== undefined &&
-    (
-        typeof idempotencyKey !== "string" ||
-        idempotencyKey.length < 8 ||
-        idempotencyKey.length > 128 ||
-        !/^[a-zA-Z0-9_-]+$/.test(idempotencyKey)
-    )
-) {
-    return res.status(400).json({
-        success: false,
-        message: "Invalid idempotency key."
-    });
-}
+        // Validate optional idempotency key
+        const idempotencyKey = req.headers["idempotency-key"];
 
         if (
-            !providerId ||
-            !customerName ||
-            !customerPhone ||
-            !vehicleType ||
-            !issueDescription ||
+            idempotencyKey !== undefined &&
+            (
+                typeof idempotencyKey !== "string" ||
+                idempotencyKey.length < 8 ||
+                idempotencyKey.length > 128 ||
+                !/^[a-zA-Z0-9_-]+$/.test(idempotencyKey)
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid idempotency key."
+            });
+        }
+
+        // Required fields
+        if (
+            typeof providerId !== "string" ||
+            !providerId.trim() ||
+            typeof customerName !== "string" ||
+            typeof customerPhone !== "string" ||
+            typeof vehicleType !== "string" ||
+            typeof issueDescription !== "string" ||
+            !customerName.trim() ||
+            !customerPhone.trim() ||
+            !vehicleType.trim() ||
+            !issueDescription.trim() ||
             longitude === undefined ||
             latitude === undefined
         ) {
@@ -82,47 +110,58 @@ if (
             });
         }
 
+        // Optional field type validation
         if (
-    typeof customerName !== "string" ||
-    typeof customerPhone !== "string" ||
-    typeof vehicleType !== "string" ||
-    typeof issueDescription !== "string" ||
-    (vehicleNumber !== undefined && vehicleNumber !== null &&
-        typeof vehicleNumber !== "string") ||
-    (locationAddress !== undefined && locationAddress !== null &&
-        typeof locationAddress !== "string")
-) {
-    return res.status(400).json({
-        success: false,
-        message: "Invalid booking details."
-    });
-}
-
-        if (
-            !customerName.trim() ||
-            !customerPhone.trim() ||
-            !vehicleType.trim() ||
-            !issueDescription.trim() ||
-            customerName.trim().length > 100 ||
-            customerPhone.trim().length > 20 ||
-            vehicleNumber?.trim().length > 30 ||
-locationAddress?.trim().length > 250 ||
-            issueDescription.trim().length > 1000
+            (vehicleNumber !== undefined &&
+                vehicleNumber !== null &&
+                typeof vehicleNumber !== "string") ||
+            (locationAddress !== undefined &&
+                locationAddress !== null &&
+                typeof locationAddress !== "string") ||
+            (serviceId !== undefined &&
+                serviceId !== null &&
+                typeof serviceId !== "string")
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Please check the customer name, phone and issue description."
+                message: "Invalid booking details."
             });
         }
 
-        const lng = Number(longitude);
-        const lat = Number(latitude);
+        const normalizedName = customerName.trim();
+        const normalizedPhone = customerPhone.trim();
+        const normalizedVehicleType = vehicleType.trim();
+        const normalizedIssue = issueDescription.trim();
+        const normalizedVehicleNumber = vehicleNumber?.trim() || "";
+        const normalizedAddress = locationAddress?.trim() || "";
 
+        // Length validation
         if (
-            !Number.isFinite(lng) ||
-            !Number.isFinite(lat) ||
-            lng < -180 || lng > 180 ||
-            lat < -90 || lat > 90
+            normalizedName.length > 100 ||
+            normalizedPhone.length > 20 ||
+            normalizedVehicleType.length > 100 ||
+            normalizedVehicleNumber.length > 30 ||
+            normalizedAddress.length > 250 ||
+            normalizedIssue.length > 1000
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "One or more booking fields exceed the allowed length."
+            });
+        }
+
+        // Phone validation
+        if (!/^[0-9+\-\s()]{7,20}$/.test(normalizedPhone)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid phone number."
+            });
+        }
+
+        // Coordinate validation
+        if (
+            !isValidCoordinateInput(longitude) ||
+            !isValidCoordinateInput(latitude)
         ) {
             return res.status(400).json({
                 success: false,
@@ -130,14 +169,23 @@ locationAddress?.trim().length > 250 ||
             });
         }
 
-        if (!/^[0-9+\-\s()]{7,20}$/.test(customerPhone.trim())) {
+        const lng = Number(longitude);
+        const lat = Number(latitude);
+
+        if (
+            lng < -180 ||
+            lng > 180 ||
+            lat < -90 ||
+            lat > 90
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Please enter a valid phone number."
+                message: "Invalid location coordinates."
             });
         }
 
-        if (!/^[a-fA-F0-9]{24}$/.test(providerId)) {
+        // Provider ID validation
+        if (!mongoose.isValidObjectId(providerId)) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid provider ID."
@@ -154,7 +202,7 @@ locationAddress?.trim().length > 250 ||
             isActive: true,
             adminAccessStatus: "allowed",
             isBlocked: false
-        });
+        }).select("_id businessName vehicleTypes");
 
         if (!provider) {
             return res.status(400).json({
@@ -166,7 +214,8 @@ locationAddress?.trim().length > 250 ||
         // Check supported vehicle
         const supportedVehicle = (provider.vehicleTypes || []).some(
             type =>
-                type.toLowerCase() === vehicleType.trim().toLowerCase()
+                typeof type === "string" &&
+                type.toLowerCase() === normalizedVehicleType.toLowerCase()
         );
 
         if (!supportedVehicle) {
@@ -180,7 +229,7 @@ locationAddress?.trim().length > 250 ||
         let selectedService = null;
 
         if (serviceId) {
-            if (!/^[a-fA-F0-9]{24}$/.test(serviceId)) {
+            if (!mongoose.isValidObjectId(serviceId)) {
                 return res.status(400).json({
                     success: false,
                     message: "Invalid service ID."
@@ -201,31 +250,36 @@ locationAddress?.trim().length > 250 ||
             }
         }
 
+        // Create booking
         const booking = await Booking.create({
-    ...(idempotencyKey ? { idempotencyKey } : {}),
-    bookingNumber: generateBookingNumber(),
+            ...(idempotencyKey ? { idempotencyKey } : {}),
+            bookingNumber: generateBookingNumber(),
             provider: provider._id,
             service: selectedService ? selectedService._id : null,
-            customerName: customerName.trim(),
-            customerPhone: customerPhone.trim(),
-            vehicleType: vehicleType.trim(),
-            vehicleNumber: vehicleNumber?.trim() || "",
-            issueDescription: issueDescription.trim(),
+            customerName: normalizedName,
+            customerPhone: normalizedPhone,
+            vehicleType: normalizedVehicleType,
+            vehicleNumber: normalizedVehicleNumber,
+            issueDescription: normalizedIssue,
             customerLocation: {
                 type: "Point",
                 coordinates: [lng, lat]
             },
-            locationAddress: locationAddress?.trim() || ""
+            locationAddress: normalizedAddress
         });
 
-        // Notify provider
-        await notifyProvider({
-            providerId: provider._id,
-            bookingId: booking._id,
-            title: "New Booking Request",
-            message: `You have received a new booking request (${booking.bookingNumber}) from ${booking.customerName}.`,
-            type: "booking_created"
-        });
+        // Notify provider without changing booking success
+        await safeNotify(
+            notifyProvider,
+            {
+                providerId: provider._id,
+                bookingId: booking._id,
+                title: "New Booking Request",
+                message: `You have received a new booking request (${booking.bookingNumber}) from ${booking.customerName}.`,
+                type: "booking_created"
+            },
+            "New booking"
+        );
 
         return res.status(201).json({
             success: true,
@@ -238,51 +292,69 @@ locationAddress?.trim().length > 250 ||
                 createdAt: booking.createdAt
             }
         });
-} catch (error) {
-    console.error("Create booking error:", error);
 
-    // Handle repeated booking requests
-    if (
-        error.code === 11000 &&
-        error.keyPattern &&
-        error.keyPattern.idempotencyKey
-    ) {
-        const idempotencyKey = req.headers["idempotency-key"];
+    } catch (error) {
+        console.error("Create booking error:", error);
 
-        const existingBooking = await Booking.findOne({
-            idempotencyKey,
-            customerPhone:
-                typeof req.body.customerPhone === "string"
-                    ? req.body.customerPhone.trim()
-                    : ""
-        }).populate("provider", "businessName");
+        // Handle duplicate idempotency key
+        if (
+            error.code === 11000 &&
+            error.keyPattern &&
+            error.keyPattern.idempotencyKey
+        ) {
+            try {
+                const idempotencyKey = req.headers["idempotency-key"];
 
-        if (existingBooking) {
-            return res.status(200).json({
-                success: true,
-                message: "This booking request has already been submitted.",
-                duplicate: true,
-                booking: {
-                    bookingNumber: existingBooking.bookingNumber,
-                    customerName: existingBooking.customerName,
-                    provider: existingBooking.provider?.businessName || "",
-                    status: existingBooking.status,
-                    createdAt: existingBooking.createdAt
+                const existingBooking = await Booking.findOne({
+                    idempotencyKey,
+                    customerPhone:
+                        typeof req.body.customerPhone === "string"
+                            ? req.body.customerPhone.trim()
+                            : ""
+                }).populate("provider", "businessName");
+
+                if (existingBooking) {
+                    return res.status(200).json({
+                        success: true,
+                        message: "This booking request has already been submitted.",
+                        duplicate: true,
+                        booking: {
+                            bookingNumber: existingBooking.bookingNumber,
+                            customerName: existingBooking.customerName,
+                            provider: existingBooking.provider?.businessName || "",
+                            status: existingBooking.status,
+                            createdAt: existingBooking.createdAt
+                        }
+                    });
                 }
+
+                return res.status(409).json({
+                    success: false,
+                    message: "This idempotency key has already been used."
+                });
+
+            } catch (lookupError) {
+                console.error("Duplicate booking lookup error:", lookupError);
+
+                return res.status(500).json({
+                    success: false,
+                    message: "Unable to verify the previous booking request."
+                });
+            }
+        }
+
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking information."
             });
         }
 
-        return res.status(409).json({
+        return res.status(500).json({
             success: false,
-            message: "This idempotency key has already been used."
+            message: "Unable to create booking."
         });
     }
-
-    return res.status(500).json({
-        success: false,
-        message: "Unable to create booking."
-    });
-}
 };
 
 
@@ -290,19 +362,22 @@ locationAddress?.trim().length > 250 ||
 
 const checkBookingStatus = async (req, res) => {
     try {
-        const bookingNumber = String(
-            req.query.bookingNumber || ""
-        ).trim().toUpperCase();
+        const rawBookingNumber = req.query.bookingNumber;
 
-        // Phone number comes only from verified JWT
-        const customerPhone = req.customer.phone;
-
-        if (!bookingNumber) {
+        if (
+            typeof rawBookingNumber !== "string" ||
+            !rawBookingNumber.trim()
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Booking number is required."
             });
         }
+
+        const bookingNumber = rawBookingNumber.trim().toUpperCase();
+
+        // Phone number comes only from verified JWT
+        const customerPhone = req.customer.phone;
 
         const booking = await Booking.findOne({
             bookingNumber,
@@ -347,20 +422,22 @@ const confirmBookingPrice = async (req, res) => {
     let session;
 
     try {
-        // Only accept booking number from request body
-        const bookingNumber = String(
-            req.body.bookingNumber || ""
-        ).trim().toUpperCase();
+        const rawBookingNumber = req.body.bookingNumber;
 
-        // Authenticated phone number from customer JWT
-        const customerPhone = req.customer.phone;
-
-        if (!bookingNumber) {
+        if (
+            typeof rawBookingNumber !== "string" ||
+            !rawBookingNumber.trim()
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Booking number is required."
             });
         }
+
+        const bookingNumber = rawBookingNumber.trim().toUpperCase();
+
+        // Authenticated phone number from customer JWT
+        const customerPhone = req.customer.phone;
 
         session = await mongoose.startSession();
 
@@ -386,10 +463,12 @@ const confirmBookingPrice = async (req, res) => {
                 throw new Error("BOOKING_NOT_AVAILABLE");
             }
 
-            // 2. Find provider
+            // 2. Retrieve provider and explicitly select hidden wallet fields
             const provider = await Provider.findById(
                 booking.provider
-            ).session(session);
+            )
+                .select("+walletBalance +totalCommissionPaid")
+                .session(session);
 
             if (!provider) {
                 throw new Error("PROVIDER_NOT_FOUND");
@@ -426,10 +505,11 @@ const confirmBookingPrice = async (req, res) => {
 
             const now = new Date();
 
-            // 6. Complete booking only if still awaiting confirmation
+            // 6. Complete booking atomically
             const updatedBooking = await Booking.findOneAndUpdate(
                 {
                     _id: booking._id,
+                    customerPhone,
                     status: "awaiting_price_confirmation"
                 },
                 {
@@ -500,22 +580,31 @@ const confirmBookingPrice = async (req, res) => {
             completedBooking = updatedBooking;
         });
 
-        // 9. Notifications after successful transaction
-        await notifyCustomer({
-            customerPhone: completedBooking.customerPhone,
-            bookingId: completedBooking._id,
-            title: "Booking Completed",
-            message: `Your booking ${completedBooking.bookingNumber} has been completed. Thank you for confirming the service price.`,
-            type: "price_confirmed"
-        });
+        // 9. Notifications after successful transaction.
+        // Notification failure must not undo or misreport the transaction.
+        await safeNotify(
+            notifyCustomer,
+            {
+                customerPhone: completedBooking.customerPhone,
+                bookingId: completedBooking._id,
+                title: "Booking Completed",
+                message: `Your booking ${completedBooking.bookingNumber} has been completed. Thank you for confirming the service price.`,
+                type: "price_confirmed"
+            },
+            "Customer price confirmation"
+        );
 
-        await notifyProvider({
-            providerId: completedBooking.provider,
-            bookingId: completedBooking._id,
-            title: "Service Price Confirmed",
-            message: `The customer has confirmed the final price for booking ${completedBooking.bookingNumber}. Your booking is now completed.`,
-            type: "price_confirmed"
-        });
+        await safeNotify(
+            notifyProvider,
+            {
+                providerId: completedBooking.provider,
+                bookingId: completedBooking._id,
+                title: "Service Price Confirmed",
+                message: `The customer has confirmed the final price for booking ${completedBooking.bookingNumber}. Your booking is now completed.`,
+                type: "price_confirmed"
+            },
+            "Provider price confirmation"
+        );
 
         // 10. Return successful result
         return res.status(200).json({
@@ -569,6 +658,13 @@ const confirmBookingPrice = async (req, res) => {
             });
         }
 
+        if (error.message === "PROVIDER_UPDATE_FAILED") {
+            return res.status(500).json({
+                success: false,
+                message: "Unable to update provider wallet."
+            });
+        }
+
         if (
             error.code === 11000 &&
             error.keyPattern &&
@@ -597,17 +693,14 @@ const confirmBookingPrice = async (req, res) => {
 
 const disputeBookingPrice = async (req, res) => {
     try {
-        const bookingNumber = String(
-            req.body.bookingNumber || ""
-        ).trim().toUpperCase();
-
+        const rawBookingNumber = req.body.bookingNumber;
         const reason = req.body.reason;
 
-        // Authenticated phone number from customer JWT
         const customerPhone = req.customer.phone;
 
         if (
-            !bookingNumber ||
+            typeof rawBookingNumber !== "string" ||
+            !rawBookingNumber.trim() ||
             typeof reason !== "string" ||
             !reason.trim()
         ) {
@@ -617,13 +710,17 @@ const disputeBookingPrice = async (req, res) => {
             });
         }
 
-        if (reason.trim().length > 500) {
+        if (
+            rawBookingNumber.trim().length > 50 ||
+            reason.trim().length > 500
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Dispute reason cannot exceed 500 characters."
+                message: "Booking number or dispute reason exceeds the allowed length."
             });
         }
 
+        const bookingNumber = rawBookingNumber.trim().toUpperCase();
         const now = new Date();
 
         const booking = await Booking.findOneAndUpdate(
@@ -654,14 +751,18 @@ const disputeBookingPrice = async (req, res) => {
             });
         }
 
-        // Notify provider
-        await notifyProvider({
-            providerId: booking.provider,
-            bookingId: booking._id,
-            title: "Customer Disputed Service Price",
-            message: `The customer has disputed the final price for booking ${booking.bookingNumber}. Reason: ${booking.priceDisputeReason}`,
-            type: "price_disputed"
-        });
+        // Notify provider safely
+        await safeNotify(
+            notifyProvider,
+            {
+                providerId: booking.provider,
+                bookingId: booking._id,
+                title: "Customer Disputed Service Price",
+                message: `The customer has disputed the final price for booking ${booking.bookingNumber}. Reason: ${booking.priceDisputeReason}`,
+                type: "price_disputed"
+            },
+            "Price dispute"
+        );
 
         return res.status(200).json({
             success: true,
@@ -721,6 +822,9 @@ const getMyBookings = async (req, res) => {
     }
 };
 
+
+// CANCEL BOOKING (PROTECTED)
+
 const cancelBooking = async (req, res) => {
     try {
         const { bookingNumber, reason } = req.body;
@@ -750,7 +854,7 @@ const cancelBooking = async (req, res) => {
 
         const normalizedBookingNumber = bookingNumber.trim().toUpperCase();
 
-        // Atomically cancel only pending or accepted bookings.
+        // Atomically cancel only pending or accepted bookings
         const booking = await Booking.findOneAndUpdate(
             {
                 bookingNumber: normalizedBookingNumber,
@@ -771,7 +875,7 @@ const cancelBooking = async (req, res) => {
         );
 
         if (!booking) {
-            // Check ownership without revealing another customer's booking.
+            // Do not reveal another customer's booking
             const existingBooking = await Booking.findOne({
                 bookingNumber: normalizedBookingNumber,
                 customerPhone
@@ -790,14 +894,18 @@ const cancelBooking = async (req, res) => {
             });
         }
 
-        // Notify the service provider.
-        await notifyProvider({
-            providerId: booking.provider,
-            bookingId: booking._id,
-            title: "Booking Cancelled",
-            message: `Customer cancelled booking ${booking.bookingNumber}. Reason: ${reason.trim()}`,
-            type: "booking_cancelled"
-        });
+        // Notify provider safely
+        await safeNotify(
+            notifyProvider,
+            {
+                providerId: booking.provider,
+                bookingId: booking._id,
+                title: "Booking Cancelled",
+                message: `Customer cancelled booking ${booking.bookingNumber}. Reason: ${reason.trim()}`,
+                type: "booking_cancelled"
+            },
+            "Booking cancellation"
+        );
 
         return res.status(200).json({
             success: true,
@@ -819,7 +927,6 @@ const cancelBooking = async (req, res) => {
         });
     }
 };
-
 
 
 // EXPORT CONTROLLERS
