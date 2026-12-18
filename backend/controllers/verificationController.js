@@ -4,8 +4,7 @@ const crypto = require("crypto");
 const Provider = require("../models/Provider");
 const OTP = require("../models/OTP");
 
-// SEND OTP
-
+// SEND PROVIDER OTP
 exports.sendOTP = async (req, res) => {
     try {
         const { phone } = req.body;
@@ -33,7 +32,12 @@ exports.sendOTP = async (req, res) => {
             });
         }
 
-        const existingOTP = await OTP.findOne({ phone });
+        const purpose = "provider_verification";
+
+        const existingOTP = await OTP.findOne({
+            phone,
+            purpose
+        });
 
         if (
             existingOTP &&
@@ -55,9 +59,10 @@ exports.sendOTP = async (req, res) => {
             .digest("hex");
 
         await OTP.findOneAndUpdate(
-            { phone },
+            { phone, purpose },
             {
                 phone,
+                purpose,
                 otpHash,
                 attempts: 0,
                 expiresAt: new Date(Date.now() + 5 * 60 * 1000)
@@ -70,7 +75,7 @@ exports.sendOTP = async (req, res) => {
         );
 
         // Development testing only.
-        // Production must send OTP through an SMS gateway.
+        // Production must use an SMS gateway.
 
         if (process.env.NODE_ENV === "development") {
             console.log("Development OTP:", otp);
@@ -93,10 +98,7 @@ exports.sendOTP = async (req, res) => {
 };
 
 
-// ===================================
-// VERIFY OTP
-// ===================================
-
+// VERIFY PROVIDER OTP
 exports.verifyOTP = async (req, res) => {
     try {
         const { phone, otp } = req.body;
@@ -108,7 +110,12 @@ exports.verifyOTP = async (req, res) => {
             });
         }
 
-        const otpRecord = await OTP.findOne({ phone });
+        const purpose = "provider_verification";
+
+        const otpRecord = await OTP.findOne({
+            phone,
+            purpose
+        });
 
         if (!otpRecord) {
             return res.status(400).json({
@@ -137,7 +144,7 @@ exports.verifyOTP = async (req, res) => {
 
         const enteredHash = crypto
             .createHash("sha256")
-            .update(otp)
+            .update(String(otp))
             .digest("hex");
 
         const isMatch = crypto.timingSafeEqual(
@@ -193,7 +200,6 @@ exports.verifyOTP = async (req, res) => {
 
 
 // UPLOAD VERIFICATION DOCUMENTS
-
 exports.uploadDocuments = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id);

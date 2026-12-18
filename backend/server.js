@@ -12,6 +12,10 @@ const providerManagementRoutes = require("./routes/providerManagementRoutes");
 const customerRoutes = require("./routes/customerRoutes");
 const providerBookingRoutes = require("./routes/providerBookingRoutes");
 const walletRoutes = require("./routes/walletRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const customerOTPRoutes = require("./routes/customerOTPRoutes");
+const { customerProtect } = require("./middleware/customerAuthMiddleware");
+
 
 // Load environment variables
 dotenv.config();
@@ -31,7 +35,22 @@ app.use("/api/provider", providerManagementRoutes);
 app.use("/api/customer", customerRoutes);
 app.use("/api/provider/bookings", providerBookingRoutes);
 app.use("/api/provider/wallet", walletRoutes);
+app.use("/api/provider/notifications", notificationRoutes);
+app.use("/api/customer/otp", customerOTPRoutes);
 
+
+// Test route for customer authentication
+app.get(
+    "/api/customer/auth-test",
+    customerProtect,
+    (req, res) => {
+        res.status(200).json({
+            success: true,
+            message: "Customer authentication successful.",
+            customer: req.customer
+        });
+    }
+);
 
 // Test route
 app.get("/", (req, res) => {

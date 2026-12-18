@@ -1,20 +1,26 @@
 
 const express = require("express");
-
 const router = express.Router();
 
+// Authentication
+const {
+    protect,
+    authorizeRoles
+} = require("../middleware/authMiddleware");
+
+// Controllers
 const {
     getPendingProviders,
     approveProvider,
     rejectProvider,
     suspendProvider,
-    restoreProvider
+    restoreProvider,
+    getAllProviders,
+    getProviderDetails,
+    blockProvider,
+    unblockProvider
 } = require("../controllers/adminController");
 
-const {
-    protect,
-    authorizeRoles
-} = require("../middleware/authMiddleware");
 const {
     getPendingTopUps,
     approveTopUp,
@@ -32,11 +38,59 @@ const {
     getProviderCommissionReport
 } = require("../controllers/adminCommissionController");
 
-router.get("/commission/summary", getCommissionSummary);
+const {
+    getAllReviews,
+    hideReview,
+    restoreReview
+} = require("../controllers/adminReviewController");
 
-router.get("/commission/monthly", getMonthlyCommissionReport);
+const {
+    getAllProviderReports
+} = require("../controllers/adminProviderReportController");
 
-router.get("/commission/providers", getProviderCommissionReport);
+
+// ADMIN AUTHENTICATION
+// ALL ROUTES REQUIRE ADMIN ACCESS
+
+router.use(protect, authorizeRoles("admin"));
+
+
+// ADMIN PROVIDER MANAGEMENT
+
+router.get("/providers/pending", getPendingProviders);
+
+router.get("/providers", getAllProviders);
+
+router.get("/providers/:id", getProviderDetails);
+
+router.patch("/providers/:id/approve", approveProvider);
+
+router.patch("/providers/:id/reject", rejectProvider);
+
+router.patch("/providers/:id/suspend", suspendProvider);
+
+router.patch("/providers/:id/restore", restoreProvider);
+
+router.patch("/providers/:id/block", blockProvider);
+
+router.patch("/providers/:id/unblock", unblockProvider);
+
+
+// ADMIN REVIEW MANAGEMENT
+
+router.get("/reviews", getAllReviews);
+
+router.patch("/reviews/:id/hide", hideReview);
+
+router.patch("/reviews/:id/restore", restoreReview);
+
+
+// ADMIN PROVIDER REPORT MANAGEMENT
+
+router.get("/provider-reports", getAllProviderReports);
+
+
+// ADMIN WALLET MANAGEMENT
 
 router.get("/wallet/settings", getWalletSettings);
 
@@ -48,22 +102,14 @@ router.patch("/wallet/top-ups/:id/approve", approveTopUp);
 
 router.patch("/wallet/top-ups/:id/reject", rejectTopUp);
 
-// All routes below require Admin authentication
-router.use(protect, authorizeRoles("admin"));
 
-// Get all pending provider applications
-router.get("/providers/pending", getPendingProviders);
+// ADMIN COMMISSION REPORTS
 
-// Approve provider
-router.patch("/providers/:id/approve", approveProvider);
+router.get("/commission/summary", getCommissionSummary);
 
-// Reject provider
-router.patch("/providers/:id/reject", rejectProvider);
+router.get("/commission/monthly", getMonthlyCommissionReport);
 
-// Temporarily suspend provider
-router.patch("/providers/:id/suspend", suspendProvider);
+router.get("/commission/providers", getProviderCommissionReport);
 
-// Restore suspended provider
-router.patch("/providers/:id/restore", restoreProvider);
 
 module.exports = router;

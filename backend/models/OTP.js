@@ -5,6 +5,17 @@ const otpSchema = new mongoose.Schema(
     {
         phone: {
             type: String,
+            required: true,
+            trim: true
+        },
+
+        purpose: {
+            type: String,
+            enum: [
+                "provider_verification",
+                "customer_booking"
+            ],
+            default: "provider_verification",
             required: true
         },
 
@@ -15,7 +26,8 @@ const otpSchema = new mongoose.Schema(
 
         attempts: {
             type: Number,
-            default: 0
+            default: 0,
+            min: 0
         },
 
         expiresAt: {
@@ -29,6 +41,10 @@ const otpSchema = new mongoose.Schema(
     }
 );
 
-otpSchema.index({ phone: 1 }, { unique: true });
+// One OTP per phone number and purpose
+otpSchema.index(
+    { phone: 1, purpose: 1 },
+    { unique: true }
+);
 
 module.exports = mongoose.model("OTP", otpSchema);

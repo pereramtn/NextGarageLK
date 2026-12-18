@@ -1,5 +1,6 @@
 
 const Provider = require("../models/Provider");
+const mongoose = require("mongoose");
 
 // GET PENDING PROVIDERS
 
@@ -262,6 +263,250 @@ exports.restoreProvider = async (req, res) => {
         res.status(500).json({
             success: false,
             message: error.message
+        });
+    }
+};
+
+
+
+// GET ALL PROVIDERS WITH SEARCH & FILTER
+exports.getAllProviders = async (req, res) => {
+    try {
+        const {
+            search,
+            verificationStatus,
+            adminAccessStatus,
+            isActive
+        } = req.query;
+
+        const filter = {};
+
+        // Search by name, phone, or business name
+        if (search && search.trim()) {
+            const searchRegex = new RegExp(
+                search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+                "i"
+            );
+
+            filter.$or = [
+                { name: searchRegex },
+                { phone: searchRegex },
+                { businessName: searchRegex }
+            ];
+        }
+
+        // Filter by verification status
+        if (
+            verificationStatus &&
+            ["pending", "approved", "rejected"].includes(verificationStatus)
+        ) {
+            filter.verificationStatus = verificationStatus;
+        }
+
+        // Filter by admin access
+        if (
+            adminAccessStatus &&
+            ["allowed", "suspended"].includes(adminAccessStatus)
+        ) {
+            filter.adminAccessStatus = adminAccessStatus;
+        }
+
+        // Filter by active status
+        if (isActive === "true" || isActive === "false") {
+            filter.isActive = isActive === "true";
+        }
+
+        const providers = await Provider.find(filter)
+            .select("-password")
+            .sort({ createdAt: -1 })
+            .limit(200);
+
+        return res.status(200).json({
+            success: true,
+            count: providers.length,
+            providers
+        });
+
+    } catch (error) {
+        console.error("Get all providers error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve providers."
+        });
+    }
+};
+
+
+// GET SINGLE PROVIDER DETAILS
+
+exports.getProviderDetails = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!require("mongoose").isValidObjectId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid provider ID."
+            });
+        }
+
+        const provider = await Provider.findById(id)
+            .select("-password");
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            provider
+        });
+
+    } catch (error) {
+        console.error("Get provider details error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve provider details."
+        });
+    }
+};
+
+
+
+// BLOCK PROVIDER
+
+exports.blockProvider = async (req, res) => {
+    try {
+        const { reason } = req.body;
+
+        if (
+            typeof reason !== "string" ||
+            !reason.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Blocking reason is required."
+            });
+        }
+
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid provider ID."
+            });
+        }
+
+        const provider = await Provider.findById(req.params.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        if (provider.isBlocked) {
+            return res.status(400).json({
+                success: false,
+                message: "Provider is already blocked."
+            });
+        }
+
+        provider.isBlocked = true;
+        provider.isActive = false;
+
+        provider.adminAccessStatus = "suspended";
+        provider.suspensionReason = reason.trim();
+        provider.suspendedAt = new Date();
+        provider.suspendedBy = req.user.id;
+
+        await provider.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Provider blocked successfully.",
+            provider: {
+                id: provider._id,
+                name: provider.name,
+                isBlocked: provider.isBlocked,
+                isActive: provider.isActive,
+                adminAccessStatus: provider.adminAccessStatus,
+                suspensionReason: provider.suspensionReason,
+                suspendedAt: provider.suspendedAt
+            }
+        });
+
+    } catch (error) {
+        console.error("Block provider error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to block provider."
+        });
+    }
+};
+
+
+// UNBLOCK PROVIDER
+
+exports.unblockProvider = async (req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid provider ID."
+            });
+        }
+
+        const provider = await Provider.findById(req.params.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        if (!provider.isBlocked) {
+            return res.status(400).json({
+                success: false,
+                message: "Provider is not blocked."
+            });
+        }
+
+        provider.isBlocked = false;
+
+        // Keep provider suspended until admin restores access
+        provider.adminAccessStatus = "suspended";
+
+        // Provider must not become active automatically
+        provider.isActive = false;
+
+        await provider.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Provider unblocked successfully. Admin must restore access before the provider can activate again.",
+            provider: {
+                id: provider._id,
+                name: provider.name,
+                isBlocked: provider.isBlocked,
+                isActive: provider.isActive,
+                adminAccessStatus: provider.adminAccessStatus
+            }
+        });
+
+    } catch (error) {
+        console.error("Unblock provider error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to unblock provider."
         });
     }
 };

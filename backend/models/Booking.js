@@ -96,6 +96,20 @@ const bookingSchema = new mongoose.Schema(
             default: ""
         },
 
+        
+        // Customer cancellation details
+        cancellationReason: {
+            type: String,
+            trim: true,
+            maxlength: 500,
+            default: ""
+        },
+
+        cancelledAt: {
+            type: Date,
+            default: null
+        },
+
         // Service progress timestamps
         serviceStartedAt: {
             type: Date,

@@ -8,6 +8,12 @@ const Booking = require("../models/Booking");
 const WalletTransaction = require("../models/WalletTransaction");
 const SystemSetting = require("../models/SystemSetting");
 
+const {
+    notifyProvider,
+    notifyCustomer
+} = require("../services/notificationService");
+
+
 // Generate unique booking number
 const generateBookingNumber = () => {
     const date = new Date();
@@ -25,7 +31,9 @@ const generateBookingNumber = () => {
     return `NG-${datePart}-${randomPart}`;
 };
 
-// Create booking without customer registration
+
+// CREATE BOOKING (PUBLIC GUEST BOOKING)
+
 const createBooking = async (req, res) => {
     try {
         const {
@@ -189,6 +197,15 @@ const createBooking = async (req, res) => {
                 : ""
         });
 
+        // Notify provider
+        await notifyProvider({
+            providerId: provider._id,
+            bookingId: booking._id,
+            title: "New Booking Request",
+            message: `You have received a new booking request (${booking.bookingNumber}) from ${booking.customerName}.`,
+            type: "booking_created"
+        });
+
         return res.status(201).json({
             success: true,
             message: "Your booking request has been submitted successfully.",
@@ -211,67 +228,52 @@ const createBooking = async (req, res) => {
     }
 };
 
-// Customer checks booking status
+
+// CHECK BOOKING STATUS (PROTECTED)
+
 const checkBookingStatus = async (req, res) => {
     try {
-        const { bookingNumber, customerPhone } = req.query;
+        const bookingNumber = String(
+            req.query.bookingNumber || ""
+        ).trim().toUpperCase();
 
-        if (
-            typeof bookingNumber !== "string" ||
-            typeof customerPhone !== "string" ||
-            !bookingNumber.trim() ||
-            !customerPhone.trim()
-        ) {
+        // Phone number comes only from verified JWT
+        const customerPhone = req.customer.phone;
+
+        if (!bookingNumber) {
             return res.status(400).json({
                 success: false,
-                message: "Booking number and customer phone are required."
+                message: "Booking number is required."
             });
         }
 
         const booking = await Booking.findOne({
-            bookingNumber: bookingNumber.trim().toUpperCase(),
-            customerPhone: customerPhone.trim()
+            bookingNumber,
+            customerPhone
         })
-            .populate("provider", "businessName businessAddress phone")
-            .populate("service", "serviceName category");
+            .populate(
+                "provider",
+                "businessName businessAddress phone averageRating"
+            )
+            .populate(
+                "service",
+                "serviceName category basePrice priceType"
+            );
 
         if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: "Booking not found. Please check your details."
+                message: "Booking not found."
             });
         }
 
         return res.status(200).json({
             success: true,
-            booking: {
-                bookingNumber: booking.bookingNumber,
-                customerName: booking.customerName,
-                provider: booking.provider,
-                service: booking.service,
-                vehicleType: booking.vehicleType,
-                vehicleNumber: booking.vehicleNumber,
-                issueDescription: booking.issueDescription,
-                status: booking.status,
-                rejectionReason: booking.rejectionReason,
-
-                // Price information
-                finalPrice: booking.finalPrice,
-                priceSubmittedAt: booking.priceSubmittedAt,
-                priceConfirmedAt: booking.priceConfirmedAt,
-                priceDisputedAt: booking.priceDisputedAt,
-                priceDisputeReason: booking.priceDisputeReason,
-
-                createdAt: booking.createdAt,
-                providerResponseAt: booking.providerResponseAt,
-                serviceStartedAt: booking.serviceStartedAt,
-                serviceFinishedAt: booking.serviceFinishedAt,
-                completedAt: booking.completedAt
-            }
+            booking
         });
 
     } catch (error) {
-        console.error("Check booking status error:", error);
+        console.error("Booking status error:", error);
 
         return res.status(500).json({
             success: false,
@@ -280,27 +282,29 @@ const checkBookingStatus = async (req, res) => {
     }
 };
 
-// Customer confirms final service price
-// Commission is deducted automatically within the same database transaction
+
+// CONFIRM FINAL SERVICE PRICE (PROTECTED)
+// WALLET COMMISSION TRANSACTION
+
 const confirmBookingPrice = async (req, res) => {
     let session;
 
     try {
-        const { bookingNumber, customerPhone } = req.body;
+        // Only accept booking number from request body
+        const bookingNumber = String(
+            req.body.bookingNumber || ""
+        ).trim().toUpperCase();
 
-        if (
-            typeof bookingNumber !== "string" ||
-            typeof customerPhone !== "string" ||
-            !bookingNumber.trim() ||
-            !customerPhone.trim()
-        ) {
+        // Authenticated phone number from customer JWT
+        const customerPhone = req.customer.phone;
+
+        if (!bookingNumber) {
             return res.status(400).json({
                 success: false,
-                message: "Booking number and customer phone are required."
+                message: "Booking number is required."
             });
         }
 
-        // Start MongoDB transaction session
         session = await mongoose.startSession();
 
         let completedBooking = null;
@@ -312,10 +316,10 @@ const confirmBookingPrice = async (req, res) => {
 
         await session.withTransaction(async () => {
 
-            // 1. Find booking awaiting confirmation
+            // 1. Find booking belonging to authenticated customer
             const booking = await Booking.findOne({
-                bookingNumber: bookingNumber.trim().toUpperCase(),
-                customerPhone: customerPhone.trim(),
+                bookingNumber,
+                customerPhone,
                 status: "awaiting_price_confirmation",
                 finalPrice: { $ne: null },
                 priceSubmittedAt: { $ne: null }
@@ -343,7 +347,6 @@ const confirmBookingPrice = async (req, res) => {
                 throw new Error("WALLET_SETTINGS_NOT_FOUND");
             }
 
-            // Use actual database settings
             commissionRate = settings.commissionRate;
             minimumWalletBalance = settings.minimumWalletBalance;
 
@@ -356,7 +359,9 @@ const confirmBookingPrice = async (req, res) => {
             ) / 100;
 
             // 5. Calculate wallet balance
-            const balanceBefore = Number(provider.walletBalance || 0);
+            const balanceBefore = Number(
+                provider.walletBalance || 0
+            );
 
             walletBalanceAfter = Math.round(
                 (balanceBefore - commissionAmount + Number.EPSILON) * 100
@@ -389,8 +394,6 @@ const confirmBookingPrice = async (req, res) => {
             }
 
             // 7. Update provider wallet
-            // Provider becomes inactive below the minimum balance.
-            // A provider who was already inactive is not automatically activated.
             const updatedProvider = await Provider.findByIdAndUpdate(
                 provider._id,
                 {
@@ -419,7 +422,6 @@ const confirmBookingPrice = async (req, res) => {
             providerIsActive = updatedProvider.isActive;
 
             // 8. Create wallet ledger transaction
-            // Do not create a zero-value transaction.
             if (commissionAmount > 0) {
                 await WalletTransaction.create(
                     [{
@@ -428,7 +430,7 @@ const confirmBookingPrice = async (req, res) => {
                         type: "commission",
                         direction: "debit",
                         amount: commissionAmount,
-                        balanceBefore: balanceBefore,
+                        balanceBefore,
                         balanceAfter: walletBalanceAfter,
                         idempotencyKey: `commission:${booking._id}`,
                         description:
@@ -441,7 +443,24 @@ const confirmBookingPrice = async (req, res) => {
             completedBooking = updatedBooking;
         });
 
-        // 9. Return successful result
+        // 9. Notifications after successful transaction
+        await notifyCustomer({
+            customerPhone: completedBooking.customerPhone,
+            bookingId: completedBooking._id,
+            title: "Booking Completed",
+            message: `Your booking ${completedBooking.bookingNumber} has been completed. Thank you for confirming the service price.`,
+            type: "price_confirmed"
+        });
+
+        await notifyProvider({
+            providerId: completedBooking.provider,
+            bookingId: completedBooking._id,
+            title: "Service Price Confirmed",
+            message: `The customer has confirmed the final price for booking ${completedBooking.bookingNumber}. Your booking is now completed.`,
+            type: "price_confirmed"
+        });
+
+        // 10. Return successful result
         return res.status(200).json({
             success: true,
             message: "Price confirmed and booking completed successfully.",
@@ -516,22 +535,28 @@ const confirmBookingPrice = async (req, res) => {
     }
 };
 
-// Customer disputes final service price
+
+// DISPUTE FINAL SERVICE PRICE (PROTECTED)
+
 const disputeBookingPrice = async (req, res) => {
     try {
-        const { bookingNumber, customerPhone, reason } = req.body;
+        const bookingNumber = String(
+            req.body.bookingNumber || ""
+        ).trim().toUpperCase();
+
+        const reason = req.body.reason;
+
+        // Authenticated phone number from customer JWT
+        const customerPhone = req.customer.phone;
 
         if (
-            typeof bookingNumber !== "string" ||
-            typeof customerPhone !== "string" ||
+            !bookingNumber ||
             typeof reason !== "string" ||
-            !bookingNumber.trim() ||
-            !customerPhone.trim() ||
             !reason.trim()
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Booking number, customer phone and dispute reason are required."
+                message: "Booking number and dispute reason are required."
             });
         }
 
@@ -546,8 +571,8 @@ const disputeBookingPrice = async (req, res) => {
 
         const booking = await Booking.findOneAndUpdate(
             {
-                bookingNumber: bookingNumber.trim().toUpperCase(),
-                customerPhone: customerPhone.trim(),
+                bookingNumber,
+                customerPhone,
                 status: "awaiting_price_confirmation",
                 finalPrice: { $ne: null },
                 priceSubmittedAt: { $ne: null }
@@ -572,6 +597,15 @@ const disputeBookingPrice = async (req, res) => {
             });
         }
 
+        // Notify provider
+        await notifyProvider({
+            providerId: booking.provider,
+            bookingId: booking._id,
+            title: "Customer Disputed Service Price",
+            message: `The customer has disputed the final price for booking ${booking.bookingNumber}. Reason: ${booking.priceDisputeReason}`,
+            type: "price_disputed"
+        });
+
         return res.status(200).json({
             success: true,
             message: "Your price dispute has been submitted successfully.",
@@ -594,9 +628,142 @@ const disputeBookingPrice = async (req, res) => {
     }
 };
 
+
+// GET AUTHENTICATED CUSTOMER BOOKING HISTORY
+
+const getMyBookings = async (req, res) => {
+    try {
+        const customerPhone = req.customer.phone;
+
+        const bookings = await Booking.find({
+            customerPhone
+        })
+            .populate(
+                "provider",
+                "businessName businessAddress phone averageRating"
+            )
+            .populate(
+                "service",
+                "serviceName category basePrice priceType"
+            )
+            .sort({ createdAt: -1 });
+
+        return res.status(200).json({
+            success: true,
+            count: bookings.length,
+            bookings
+        });
+
+    } catch (error) {
+        console.error("Customer booking history error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve booking history."
+        });
+    }
+};
+
+const cancelBooking = async (req, res) => {
+    try {
+        const { bookingNumber, reason } = req.body;
+        const customerPhone = req.customer.phone;
+
+        if (!bookingNumber || !reason || !reason.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Booking number and cancellation reason are required."
+            });
+        }
+
+        if (reason.trim().length > 500) {
+            return res.status(400).json({
+                success: false,
+                message: "Cancellation reason cannot exceed 500 characters."
+            });
+        }
+
+        const normalizedBookingNumber = bookingNumber.trim().toUpperCase();
+
+        // Atomically cancel only pending or accepted bookings.
+        const booking = await Booking.findOneAndUpdate(
+            {
+                bookingNumber: normalizedBookingNumber,
+                customerPhone,
+                status: { $in: ["pending", "accepted"] }
+            },
+            {
+                $set: {
+                    status: "cancelled",
+                    cancellationReason: reason.trim(),
+                    cancelledAt: new Date()
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            // Check ownership without revealing another customer's booking.
+            const existingBooking = await Booking.findOne({
+                bookingNumber: normalizedBookingNumber,
+                customerPhone
+            });
+
+            if (!existingBooking) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Booking not found."
+                });
+            }
+
+            return res.status(409).json({
+                success: false,
+                message: `Booking cannot be cancelled because its current status is ${existingBooking.status}.`
+            });
+        }
+
+        // Notify the service provider.
+        await notifyProvider({
+            providerId: booking.provider,
+            bookingId: booking._id,
+            title: "Booking Cancelled",
+            message: `Customer cancelled booking ${booking.bookingNumber}. Reason: ${reason.trim()}`,
+            type: "booking_cancelled"
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Booking cancelled successfully.",
+            booking: {
+                bookingNumber: booking.bookingNumber,
+                status: booking.status,
+                cancellationReason: booking.cancellationReason,
+                cancelledAt: booking.cancelledAt
+            }
+        });
+
+    } catch (error) {
+        console.error("Cancel booking error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Server error while cancelling booking."
+        });
+    }
+};
+
+
+
+// EXPORT CONTROLLERS
+
 module.exports = {
     createBooking,
     checkBookingStatus,
     confirmBookingPrice,
-    disputeBookingPrice
+    disputeBookingPrice,
+    getMyBookings,
+    cancelBooking
 };

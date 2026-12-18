@@ -2,6 +2,10 @@
 const Booking = require("../models/Booking");
 const Provider = require("../models/Provider");
 
+const {
+    notifyCustomer
+} = require("../services/notificationService");
+
 // Check whether provider is eligible to handle bookings
 const getEligibleProvider = async (providerId) => {
     return Provider.findOne({
@@ -81,7 +85,7 @@ const acceptBooking = async (req, res) => {
         if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: "Pending booking not found or already processed."
+               message: "Booking not found, already processed, or cancelled by the customer."
             });
         }
 
@@ -107,6 +111,14 @@ const acceptBooking = async (req, res) => {
                 message: "Provider availability changed. Booking acceptance was cancelled."
             });
         }
+
+        await notifyCustomer({
+            customerPhone: booking.customerPhone,
+            bookingId: booking._id,
+            title: "Booking Accepted",
+            message: "Your booking has been accepted by the service provider.",
+            type: "booking_accepted"
+        });
 
         res.status(200).json({
             success: true,
@@ -171,6 +183,16 @@ const rejectBooking = async (req, res) => {
             });
         }
 
+        await notifyCustomer({
+            customerPhone: booking.customerPhone,
+            bookingId: booking._id,
+            title: "Booking Rejected",
+            message: reason
+                ? `Your booking was rejected. Reason: ${reason}`
+                : "Your booking has been rejected by the service provider.",
+            type: "booking_rejected"
+        });
+
         res.status(200).json({
             success: true,
             message: "Booking rejected successfully.",
@@ -218,9 +240,17 @@ const startService = async (req, res) => {
         if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: "Accepted booking not found or service already started."
+                message: "Accepted booking not found, already started, or cancelled."
             });
         }
+
+        await notifyCustomer({
+            customerPhone: booking.customerPhone,
+            bookingId: booking._id,
+            title: "Service Started",
+            message: "The service provider has started working on your vehicle.",
+            type: "service_started"
+        });
 
         res.status(200).json({
             success: true,
@@ -293,6 +323,14 @@ const submitFinalPrice = async (req, res) => {
                 message: "In-progress booking not found or final price already submitted."
             });
         }
+
+        await notifyCustomer({
+            customerPhone: booking.customerPhone,
+            bookingId: booking._id,
+            title: "Final Price Submitted",
+            message: `The service provider submitted a final price of Rs. ${finalPrice}. Please review and confirm the price.`,
+            type: "price_submitted"
+        });
 
         res.status(200).json({
             success: true,
