@@ -1,0 +1,253 @@
+
+.main-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  width: 100%;
+  background: rgba(255, 251, 240, 0.97);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.navbar-container {
+  max-width: 1400px;
+  min-height: 82px;
+  padding: 10px 5%;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 25px;
+}
+
+/* LOGO */
+
+.navbar-logo {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.navbar-logo img {
+  width: 155px;
+  height: 60px;
+  object-fit: contain;
+}
+
+/* NAVIGATION */
+
+.navbar-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+
+.navbar-links > a {
+  position: relative;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  transition: var(--transition);
+}
+
+.navbar-links > a:hover {
+  color: var(--primary);
+}
+
+.navbar-links > a:not(.mobile-get-help)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -8px;
+  width: 0;
+  height: 2px;
+  background: var(--accent);
+  transition: var(--transition);
+}
+
+.navbar-links > a:hover::after {
+  width: 100%;
+}
+
+/* ACTIONS */
+
+.navbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.navbar-language-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 1px solid var(--primary);
+  border-radius: 30px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: var(--transition);
+  white-space: nowrap;
+}
+
+.navbar-language-button:hover {
+  background: var(--accent-light);
+  transform: translateY(-2px);
+}
+
+.navbar-help-button,
+.mobile-get-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary);
+  color: white !important;
+  border-radius: 30px;
+  padding: 12px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: var(--transition);
+}
+
+.navbar-help-button:hover,
+.mobile-get-help:hover {
+  background: var(--primary-dark);
+  transform: translateY(-2px);
+}
+
+/* MOBILE CONTROLS */
+
+.navbar-menu-button {
+  display: none;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  padding: 7px;
+}
+
+.mobile-language-button {
+  display: none;
+}
+
+/* TABLET */
+
+@media (max-width: 1050px) {
+  .navbar-container {
+    gap: 15px;
+  }
+
+  .navbar-links {
+    gap: 17px;
+  }
+
+  .navbar-links > a {
+    font-size: 12px;
+  }
+
+  .navbar-logo img {
+    width: 125px;
+  }
+
+  .navbar-language-button {
+    padding: 10px;
+  }
+
+  .navbar-language-button span {
+    display: none;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 800px) {
+  .navbar-container {
+    min-height: 72px;
+    padding: 8px 5%;
+  }
+
+  .navbar-logo img {
+    width: 125px;
+    height: 52px;
+  }
+
+  .navbar-menu-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .navbar-links {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 12px 5% 22px;
+    background: var(--background);
+    border-top: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+  }
+
+  .navbar-links.active {
+    display: flex;
+  }
+
+  .navbar-links > a {
+    padding: 14px 5px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+
+  .navbar-links > a::after {
+    display: none;
+  }
+
+  .navbar-language-button {
+    display: none;
+  }
+
+  .mobile-language-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    margin-top: 16px;
+    padding: 13px;
+    border: 1px solid var(--primary);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .mobile-get-help {
+    display: flex;
+    margin-top: 12px;
+    border-radius: 12px;
+  }
+
+  .navbar-help-button {
+    padding: 10px 15px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .navbar-help-button {
+    display: none;
+  }
+
+  .navbar-logo img {
+    width: 115px;
+  }
+}
