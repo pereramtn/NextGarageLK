@@ -6,16 +6,29 @@ const WalletTransaction = require("../models/WalletTransaction");
 const Provider = require("../models/Provider");
 
 
+// CONSTANTS
+const MIN_TOPUP_AMOUNT = 100;
+const MAX_TOPUP_AMOUNT = 10000000;
+
+
 // SAFE ADMIN ID VALIDATION
 const isValidAdminId = (adminId) => {
     return mongoose.isValidObjectId(adminId);
 };
 
 
+// ROUND MONEY
+const roundMoney = (amount) => {
+    return Math.round(
+        (Number(amount) + Number.EPSILON) * 100
+    ) / 100;
+};
+
+
 // GET ALL PENDING TOP-UP REQUESTS
 const getPendingTopUps = async (req, res) => {
     try {
-        if (!isValidAdminId(req.user.id)) {
+        if (!isValidAdminId(req.user?.id)) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid admin account."
@@ -55,14 +68,14 @@ const getPendingTopUps = async (req, res) => {
 };
 
 
-// APPROVE A TOP-UP AND CREDIT PROVIDER WALLET
+// APPROVE TOP-UP AND CREDIT PROVIDER WALLET
 const approveTopUp = async (req, res) => {
     let session;
 
     try {
         const { id } = req.params;
 
-        if (!isValidAdminId(req.user.id)) {
+        if (!isValidAdminId(req.user?.id)) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid admin account."
@@ -82,7 +95,7 @@ const approveTopUp = async (req, res) => {
 
         await session.withTransaction(async () => {
 
-            // Find only a pending request
+            // 1. Find pending top-up request
             const topUp = await WalletTopUp.findOne({
                 _id: id,
                 status: "pending"
@@ -92,19 +105,26 @@ const approveTopUp = async (req, res) => {
                 throw new Error("TOPUP_NOT_PENDING");
             }
 
-            // Validate amount before wallet credit
+            // 2. Validate amount
+            const amount = Number(topUp.amount);
+
             if (
-                typeof topUp.amount !== "number" ||
-                !Number.isFinite(topUp.amount) ||
-                topUp.amount <= 0
+                !Number.isFinite(amount) ||
+                amount < MIN_TOPUP_AMOUNT ||
+                amount > MAX_TOPUP_AMOUNT
             ) {
                 throw new Error("INVALID_TOPUP_AMOUNT");
             }
 
+            const roundedAmount = roundMoney(amount);
+
+            // 3. Get provider wallet
             const provider = await Provider.findById(
                 topUp.provider
             )
-                .select("+walletBalance +totalWalletTopUps")
+                .select(
+                    "+walletBalance +totalWalletTopUps"
+                )
                 .session(session);
 
             if (!provider) {
@@ -112,43 +132,65 @@ const approveTopUp = async (req, res) => {
             }
 
             const balanceBefore = Number(
-                provider.walletBalance || 0
+                provider.walletBalance ?? 0
             );
 
-            const currentTotalTopUps = Number(
-                provider.totalWalletTopUps || 0
+            const totalTopUpsBefore = Number(
+                provider.totalWalletTopUps ?? 0
             );
 
             if (
                 !Number.isFinite(balanceBefore) ||
-                !Number.isFinite(currentTotalTopUps)
+                !Number.isFinite(totalTopUpsBefore) ||
+                balanceBefore < 0 ||
+                totalTopUpsBefore < 0
             ) {
                 throw new Error("INVALID_WALLET_BALANCE");
             }
 
-            const balanceAfter = Math.round(
-                (
-                    balanceBefore +
-                    topUp.amount +
-                    Number.EPSILON
-                ) * 100
-            ) / 100;
+            const balanceAfter = roundMoney(
+                balanceBefore + roundedAmount
+            );
 
-            const totalTopUpsAfter = Math.round(
-                (
-                    currentTotalTopUps +
-                    topUp.amount +
-                    Number.EPSILON
-                ) * 100
-            ) / 100;
+            const totalTopUpsAfter = roundMoney(
+                totalTopUpsBefore + roundedAmount
+            );
 
             const now = new Date();
 
-            // Atomically mark request as approved
+            // 4. Atomically update provider wallet.
+            // Conditional balance matching protects against
+            // unexpected concurrent wallet modifications.
+            const updatedProvider = await Provider.findOneAndUpdate(
+                {
+                    _id: provider._id,
+                    walletBalance: balanceBefore,
+                    totalWalletTopUps: totalTopUpsBefore
+                },
+                {
+                    $set: {
+                        walletBalance: balanceAfter,
+                        totalWalletTopUps: totalTopUpsAfter
+                    }
+                },
+                {
+                    new: true,
+                    session,
+                    runValidators: true
+                }
+            );
+
+            if (!updatedProvider) {
+                throw new Error("PROVIDER_WALLET_UPDATE_FAILED");
+            }
+
+            // 5. Mark top-up as approved.
+            // Only pending requests can be approved.
             const updatedTopUp = await WalletTopUp.findOneAndUpdate(
                 {
                     _id: topUp._id,
-                    status: "pending"
+                    status: "pending",
+                    walletTransaction: null
                 },
                 {
                     $set: {
@@ -168,50 +210,31 @@ const approveTopUp = async (req, res) => {
                 throw new Error("TOPUP_NOT_PENDING");
             }
 
-            // Credit wallet and update total top-ups
-            const updatedProvider = await Provider.findOneAndUpdate(
-                {
-                    _id: provider._id
-                },
-                {
-                    $inc: {
-                        walletBalance: topUp.amount,
-                        totalWalletTopUps: topUp.amount
+            // 6. Create wallet credit transaction.
+            const transactions = await WalletTransaction.create(
+                [
+                    {
+                        provider: provider._id,
+                        booking: null,
+                        type: "topup",
+                        direction: "credit",
+                        amount: roundedAmount,
+                        balanceBefore,
+                        balanceAfter,
+                        idempotencyKey: `topup:${topUp._id}`,
+                        description: "Admin-approved wallet top-up.",
+                        createdBy: req.user.id
                     }
-                },
-                {
-                    new: true,
-                    session,
-                    runValidators: true
-                }
-            );
-
-            if (!updatedProvider) {
-                throw new Error("PROVIDER_UPDATE_FAILED");
-            }
-
-            // Create a unique wallet transaction
-            const transaction = await WalletTransaction.create(
-                [{
-                    provider: provider._id,
-                    booking: null,
-                    type: "topup",
-                    direction: "credit",
-                    amount: topUp.amount,
-                    balanceBefore,
-                    balanceAfter,
-                    idempotencyKey: `topup:${topUp._id}`,
-                    description: "Admin-approved wallet top-up.",
-                    createdBy: req.user.id
-                }],
+                ],
                 {
                     session
                 }
             );
 
-            // Link transaction to top-up request
-            updatedTopUp.walletTransaction =
-                transaction[0]._id;
+            const transaction = transactions[0];
+
+            // 7. Link wallet transaction to top-up.
+            updatedTopUp.walletTransaction = transaction._id;
 
             await updatedTopUp.save({
                 session
@@ -219,10 +242,13 @@ const approveTopUp = async (req, res) => {
 
             result = {
                 requestId: updatedTopUp._id,
+                providerId: provider._id,
                 providerName: provider.name,
-                creditedAmount: topUp.amount,
+                creditedAmount: roundedAmount,
                 previousBalance: balanceBefore,
-                newBalance: balanceAfter
+                newBalance: balanceAfter,
+                totalWalletTopUps: totalTopUpsAfter,
+                transactionId: transaction._id
             };
         });
 
@@ -259,6 +285,15 @@ const approveTopUp = async (req, res) => {
             });
         }
 
+        if (
+            error.message === "PROVIDER_WALLET_UPDATE_FAILED"
+        ) {
+            return res.status(409).json({
+                success: false,
+                message: "Wallet changed during approval. Please try again."
+            });
+        }
+
         if (error.code === 11000) {
             return res.status(409).json({
                 success: false,
@@ -279,13 +314,13 @@ const approveTopUp = async (req, res) => {
 };
 
 
-// REJECT A TOP-UP REQUEST
+// REJECT TOP-UP REQUEST
 const rejectTopUp = async (req, res) => {
     try {
         const { id } = req.params;
         const { adminNote } = req.body;
 
-        if (!isValidAdminId(req.user.id)) {
+        if (!isValidAdminId(req.user?.id)) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid admin account."
@@ -315,7 +350,8 @@ const rejectTopUp = async (req, res) => {
         const topUp = await WalletTopUp.findOneAndUpdate(
             {
                 _id: id,
-                status: "pending"
+                status: "pending",
+                walletTransaction: null
             },
             {
                 $set: {
@@ -331,7 +367,7 @@ const rejectTopUp = async (req, res) => {
             }
         )
             .select(
-                "_id status adminNote reviewedAt createdAt"
+                "_id status adminNote reviewedBy reviewedAt createdAt"
             )
             .lean();
 

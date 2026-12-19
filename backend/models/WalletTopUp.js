@@ -13,7 +13,8 @@ const walletTopUpSchema = new mongoose.Schema(
         amount: {
             type: Number,
             required: true,
-            min: 100
+            min: 100,
+            max: 10000000
         },
 
         paymentMethod: {
@@ -66,9 +67,56 @@ const walletTopUpSchema = new mongoose.Schema(
             default: null
         }
     },
-    { timestamps: true }
+    {
+        timestamps: true
+    }
 );
 
-walletTopUpSchema.index({ provider: 1, createdAt: -1 });
 
-module.exports = mongoose.model("WalletTopUp", walletTopUpSchema);
+// Prevent duplicate payment references
+walletTopUpSchema.index(
+    {
+        provider: 1,
+        paymentReference: 1
+    },
+    {
+        unique: true
+    }
+);
+
+
+// Prevent one wallet transaction from being linked
+// to multiple top-up requests
+walletTopUpSchema.index(
+    {
+        walletTransaction: 1
+    },
+    {
+        unique: true,
+        partialFilterExpression: {
+            walletTransaction: {
+                $type: "objectId"
+            }
+        }
+    }
+);
+
+
+// Provider top-up history
+walletTopUpSchema.index({
+    provider: 1,
+    createdAt: -1
+});
+
+
+// Admin pending top-up requests
+walletTopUpSchema.index({
+    status: 1,
+    createdAt: -1
+});
+
+
+module.exports = mongoose.model(
+    "WalletTopUp",
+    walletTopUpSchema
+);
