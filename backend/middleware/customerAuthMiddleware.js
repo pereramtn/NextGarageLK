@@ -5,7 +5,6 @@ const customerProtect = (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
 
-        // Check Authorization header
         if (!authHeader || !authHeader.startsWith("Bearer ")) {
             return res.status(401).json({
                 success: false,
@@ -13,7 +12,7 @@ const customerProtect = (req, res, next) => {
             });
         }
 
-        const token = authHeader.split(" ")[1];
+        const token = authHeader.substring(7).trim();
 
         if (!token) {
             return res.status(401).json({
@@ -23,22 +22,20 @@ const customerProtect = (req, res, next) => {
         }
 
         if (!process.env.JWT_SECRET) {
-    return res.status(500).json({
-        success: false,
-        message: "Authentication configuration error."
-    });
-} 
-        // Verify JWT
+            return res.status(500).json({
+                success: false,
+                message: "Authentication configuration error."
+            });
+        }
+
         const decoded = jwt.verify(
             token,
             process.env.JWT_SECRET,
-            {
-                algorithms: ["HS256"]
-            }
+            { algorithms: ["HS256"] }
         );
 
-        // Check customer role
         if (
+            !decoded ||
             decoded.role !== "customer" ||
             typeof decoded.id !== "string" ||
             !decoded.id.trim()
@@ -49,7 +46,6 @@ const customerProtect = (req, res, next) => {
             });
         }
 
-        // Attach authenticated customer information
         req.customer = {
             phone: decoded.id,
             role: "customer"
@@ -58,7 +54,6 @@ const customerProtect = (req, res, next) => {
         next();
 
     } catch (error) {
-
         if (error.name === "TokenExpiredError") {
             return res.status(401).json({
                 success: false,

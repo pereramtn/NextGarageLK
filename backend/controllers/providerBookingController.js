@@ -9,14 +9,16 @@ const {
 } = require("../services/notificationService");
 
 
-// Validate MongoDB ObjectId
+// VALIDATE MONGODB OBJECTID
 const isValidId = (id) => {
-    return typeof id === "string" &&
-        mongoose.isValidObjectId(id);
+    return (
+        typeof id === "string" &&
+        mongoose.isValidObjectId(id)
+    );
 };
 
 
-// Safely send customer notifications
+// SAFELY SEND CUSTOMER NOTIFICATIONS
 const sendCustomerNotification = async (data) => {
     try {
         await notifyCustomer(data);
@@ -26,7 +28,23 @@ const sendCustomerNotification = async (data) => {
 };
 
 
-// Check whether provider is eligible to handle bookings
+// CHECK PROVIDER ACCOUNT APPROVAL AND ELIGIBILITY
+// This does not check online/offline status.
+const getApprovedProvider = async (providerId) => {
+    return Provider.findOne({
+        _id: providerId,
+        isPhoneVerified: true,
+        verificationStatus: "approved",
+        documentStatus: "approved",
+        isVerified: true,
+        adminAccessStatus: "allowed",
+        isBlocked: false
+    }).select("_id isActive");
+};
+
+
+// CHECK WHETHER PROVIDER CAN ACCEPT NEW BOOKINGS
+// Provider must be online to accept a new booking.
 const getEligibleProvider = async (providerId) => {
     return Provider.findOne({
         _id: providerId,
@@ -37,11 +55,11 @@ const getEligibleProvider = async (providerId) => {
         isActive: true,
         adminAccessStatus: "allowed",
         isBlocked: false
-    }).select("_id");
+    }).select("_id isActive");
 };
 
 
-// Validate optional search filters
+// VALIDATE OPTIONAL SEARCH FILTERS
 const validateOptionalQueryString = (
     value,
     fieldName,
@@ -72,14 +90,54 @@ const validateOptionalQueryString = (
 };
 
 
-// Escape special regex characters
+// ESCAPE SPECIAL REGEX CHARACTERS
 const escapeRegex = (value) => {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
 
 
-// VIEW BOOKINGS RECEIVED BY LOGGED-IN PROVIDER
+// PARSE DATE AS SRI LANKA LOCAL DATE
+// Sri Lanka timezone: UTC +05:30
+const parseSriLankaDate = (value) => {
+    if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        return null;
+    }
 
+    const [year, month, day] = value.split("-").map(Number);
+
+    const dateCheck = new Date(
+        Date.UTC(year, month - 1, day)
+    );
+
+    if (
+        dateCheck.getUTCFullYear() !== year ||
+        dateCheck.getUTCMonth() !== month - 1 ||
+        dateCheck.getUTCDate() !== day
+    ) {
+        return null;
+    }
+
+    const sriLankaOffsetMinutes = 330;
+
+    return new Date(
+        Date.UTC(year, month - 1, day) -
+        sriLankaOffsetMinutes * 60 * 1000
+    );
+};
+
+
+// GET NEXT SRI LANKA LOCAL DAY
+const getNextSriLankaDate = (date) => {
+    return new Date(
+        date.getTime() + 24 * 60 * 60 * 1000
+    );
+};
+
+
+// VIEW BOOKINGS RECEIVED BY LOGGED-IN PROVIDER
 const getProviderBookings = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
@@ -107,7 +165,7 @@ const getProviderBookings = async (req, res) => {
             provider: provider._id
         };
 
-        // Validate status
+        // VALIDATE STATUS
         const validStatuses = [
             "pending",
             "accepted",
@@ -133,7 +191,7 @@ const getProviderBookings = async (req, res) => {
             filter.status = status;
         }
 
-        // Validate search
+        // VALIDATE SEARCH
         const searchValidation = validateOptionalQueryString(
             search,
             "search value",
@@ -174,7 +232,7 @@ const getProviderBookings = async (req, res) => {
             ];
         }
 
-        // Validate vehicle type
+        // VALIDATE VEHICLE TYPE
         const vehicleValidation = validateOptionalQueryString(
             vehicleType,
             "vehicle type",
@@ -195,35 +253,15 @@ const getProviderBookings = async (req, res) => {
             };
         }
 
-        // Validate dates
+        // VALIDATE DATE FILTERS
         if (
             startDate !== undefined ||
             endDate !== undefined
         ) {
             const dateFilter = {};
 
-            const parseDate = (value) => {
-                if (
-                    typeof value !== "string" ||
-                    !/^\d{4}-\d{2}-\d{2}$/.test(value)
-                ) {
-                    return null;
-                }
-
-                const date = new Date(`${value}T00:00:00`);
-
-                if (
-                    Number.isNaN(date.getTime()) ||
-                    date.toISOString().slice(0, 10) !== value
-                ) {
-                    return null;
-                }
-
-                return date;
-            };
-
             if (startDate !== undefined) {
-                const start = parseDate(startDate);
+                const start = parseSriLankaDate(startDate);
 
                 if (!start) {
                     return res.status(400).json({
@@ -232,12 +270,11 @@ const getProviderBookings = async (req, res) => {
                     });
                 }
 
-                start.setHours(0, 0, 0, 0);
                 dateFilter.$gte = start;
             }
 
             if (endDate !== undefined) {
-                const end = parseDate(endDate);
+                const end = parseSriLankaDate(endDate);
 
                 if (!end) {
                     return res.status(400).json({
@@ -246,14 +283,14 @@ const getProviderBookings = async (req, res) => {
                     });
                 }
 
-                end.setHours(23, 59, 59, 999);
-                dateFilter.$lte = end;
+                // Exclusive next-day boundary
+                dateFilter.$lt = getNextSriLankaDate(end);
             }
 
             if (
                 dateFilter.$gte &&
-                dateFilter.$lte &&
-                dateFilter.$gte > dateFilter.$lte
+                dateFilter.$lt &&
+                dateFilter.$gte >= dateFilter.$lt
             ) {
                 return res.status(400).json({
                     success: false,
@@ -264,7 +301,7 @@ const getProviderBookings = async (req, res) => {
             filter.createdAt = dateFilter;
         }
 
-        // Validate pagination
+        // VALIDATE PAGINATION
         if (
             typeof page !== "string" ||
             typeof limit !== "string"
@@ -294,7 +331,7 @@ const getProviderBookings = async (req, res) => {
             });
         }
 
-        // Validate sorting
+        // VALIDATE SORTING
         if (
             typeof sort !== "string" ||
             !["newest", "oldest"].includes(sort)
@@ -367,7 +404,6 @@ const getProviderBookings = async (req, res) => {
 
 
 // VIEW INDIVIDUAL BOOKING DETAILS
-
 const getProviderBookingDetails = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
@@ -426,7 +462,6 @@ const getProviderBookingDetails = async (req, res) => {
 
 
 // GET BOOKING STATISTICS
-
 const getProviderBookingStatistics = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
@@ -495,8 +530,8 @@ const getProviderBookingStatistics = async (req, res) => {
 };
 
 
-// ACCEPT A BOOKING
-
+// ACCEPT A NEW BOOKING
+// Provider must be ONLINE.
 const acceptBooking = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -511,7 +546,7 @@ const acceptBooking = async (req, res) => {
         if (!provider) {
             return res.status(403).json({
                 success: false,
-                message: "Your account is not allowed to accept bookings."
+                message: "Your account must be approved and online to accept new bookings."
             });
         }
 
@@ -540,7 +575,7 @@ const acceptBooking = async (req, res) => {
             });
         }
 
-        // Check provider eligibility again
+        // Confirm provider is still eligible and online
         const stillEligible = await getEligibleProvider(req.user.id);
 
         if (!stillEligible) {
@@ -589,8 +624,8 @@ const acceptBooking = async (req, res) => {
 };
 
 
-// REJECT A BOOKING
-
+// REJECT A PENDING BOOKING
+// An approved provider can reject a pending booking even when offline.
 const rejectBooking = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -600,12 +635,12 @@ const rejectBooking = async (req, res) => {
             });
         }
 
-        const provider = await getEligibleProvider(req.user.id);
+        const provider = await getApprovedProvider(req.user.id);
 
         if (!provider) {
             return res.status(403).json({
                 success: false,
-                message: "Your account is not allowed to reject bookings."
+                message: "Your provider account is not eligible to reject bookings."
             });
         }
 
@@ -680,7 +715,8 @@ const rejectBooking = async (req, res) => {
 
 
 // START SERVICE
-
+// An approved provider can start an already accepted booking
+// even after switching to OFFLINE.
 const startService = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -690,12 +726,12 @@ const startService = async (req, res) => {
             });
         }
 
-        const provider = await getEligibleProvider(req.user.id);
+        const provider = await getApprovedProvider(req.user.id);
 
         if (!provider) {
             return res.status(403).json({
                 success: false,
-                message: "Your provider account is not eligible."
+                message: "Your provider account is not eligible to start this service."
             });
         }
 
@@ -750,7 +786,8 @@ const startService = async (req, res) => {
 
 
 // SUBMIT FINAL SERVICE PRICE
-
+// An approved provider can submit the price for an existing
+// in-progress booking even after switching to OFFLINE.
 const submitFinalPrice = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -760,12 +797,12 @@ const submitFinalPrice = async (req, res) => {
             });
         }
 
-        const provider = await getEligibleProvider(req.user.id);
+        const provider = await getApprovedProvider(req.user.id);
 
         if (!provider) {
             return res.status(403).json({
                 success: false,
-                message: "Your provider account is not eligible."
+                message: "Your provider account is not eligible to submit the final price."
             });
         }
 
@@ -838,6 +875,7 @@ const submitFinalPrice = async (req, res) => {
 };
 
 
+// EXPORT CONTROLLERS
 module.exports = {
     getProviderBookings,
     getProviderBookingDetails,

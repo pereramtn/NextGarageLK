@@ -4,6 +4,11 @@ const crypto = require("crypto");
 const OTP = require("../models/OTP");
 const generateToken = require("../utils/generateToken");
 
+// CONSTANTS
+const OTP_PURPOSE = "customer_booking";
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
+const OTP_RESEND_DELAY_MS = 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
 
 // PHONE VALIDATION
 const validatePhone = (phone) => {
@@ -14,7 +19,6 @@ const validatePhone = (phone) => {
     );
 };
 
-
 // GENERATE OTP HASH
 const generateOTPHash = (otp) => {
     return crypto
@@ -23,13 +27,11 @@ const generateOTPHash = (otp) => {
         .digest("hex");
 };
 
-
 // SEND CUSTOMER OTP
 exports.sendCustomerOTP = async (req, res) => {
     try {
         const phone = req.body.phone;
 
-        // Validate phone
         if (!validatePhone(phone)) {
             return res.status(400).json({
                 success: false,
@@ -38,59 +40,73 @@ exports.sendCustomerOTP = async (req, res) => {
         }
 
         const normalizedPhone = phone.trim();
-        const purpose = "customer_booking";
 
-        // Check existing OTP
-        const existingOTP = await OTP.findOne({
-            phone: normalizedPhone,
-            purpose
-        });
-
-        // Resend restriction: 60 seconds
-        if (
-            existingOTP &&
-            Date.now() - existingOTP.updatedAt.getTime() < 60000
-        ) {
-            return res.status(429).json({
-                success: false,
-                message: "Please wait 60 seconds before requesting another OTP."
-            });
-        }
-
-        // Generate secure 6-digit OTP
         const otp = crypto
             .randomInt(100000, 1000000)
             .toString();
 
         const otpHash = generateOTPHash(otp);
 
-        // Save OTP with 5-minute expiry
-        await OTP.findOneAndUpdate(
-            {
-                phone: normalizedPhone,
-                purpose
-            },
-            {
-                $set: {
-                    otpHash,
-                    attempts: 0,
-                    expiresAt: new Date(Date.now() + 5 * 60 * 1000)
-                },
-                $setOnInsert: {
-                    phone: normalizedPhone,
-                    purpose
-                }
-            },
-            {
-                upsert: true,
-                new: true,
-                setDefaultsOnInsert: true,
-                runValidators: true
-            }
+        const now = new Date();
+
+        const resendAllowedBefore = new Date(
+            now.getTime() - OTP_RESEND_DELAY_MS
         );
 
-        // Development testing only.
-        // Production must send OTP through an SMS gateway.
+        // ATOMIC RESEND COOLDOWN
+        try {
+            await OTP.findOneAndUpdate(
+                {
+                    phone: normalizedPhone,
+                    purpose: OTP_PURPOSE,
+                    $or: [
+                        {
+                            updatedAt: {
+                                $lte: resendAllowedBefore
+                            }
+                        },
+                        {
+                            updatedAt: {
+                                $exists: false
+                            }
+                        }
+                    ]
+                },
+                {
+                    $set: {
+                        otpHash,
+                        attempts: 0,
+                        expiresAt: new Date(
+                            now.getTime() + OTP_EXPIRY_MS
+                        )
+                    },
+                    $setOnInsert: {
+                        phone: normalizedPhone,
+                        purpose: OTP_PURPOSE
+                    }
+                },
+                {
+                    upsert: true,
+                    new: true,
+                    setDefaultsOnInsert: true,
+                    runValidators: true
+                }
+            );
+
+        } catch (error) {
+            // Existing OTP is still within cooldown,
+            // or another concurrent request created it.
+            if (error.code === 11000) {
+                return res.status(429).json({
+                    success: false,
+                    message: "Please wait 60 seconds before requesting another OTP."
+                });
+            }
+
+            throw error;
+        }
+
+        // DEVELOPMENT ONLY
         if (process.env.NODE_ENV === "development") {
             console.log("Customer Development OTP:", otp);
         }
@@ -98,7 +114,6 @@ exports.sendCustomerOTP = async (req, res) => {
         return res.status(200).json({
             success: true,
             message: "Customer OTP generated successfully.",
-
             ...(process.env.NODE_ENV === "development"
                 ? { developmentOTP: otp }
                 : {})
@@ -114,13 +129,11 @@ exports.sendCustomerOTP = async (req, res) => {
     }
 };
 
-
 // VERIFY CUSTOMER OTP
 exports.verifyCustomerOTP = async (req, res) => {
     try {
         const { phone, otp } = req.body;
 
-        // Validate phone
         if (!validatePhone(phone)) {
             return res.status(400).json({
                 success: false,
@@ -128,7 +141,6 @@ exports.verifyCustomerOTP = async (req, res) => {
             });
         }
 
-        // Strict OTP type validation
         if (
             typeof otp !== "string" ||
             !/^\d{6}$/.test(otp)
@@ -140,13 +152,12 @@ exports.verifyCustomerOTP = async (req, res) => {
         }
 
         const normalizedPhone = phone.trim();
-        const purpose = "customer_booking";
         const now = new Date();
 
-        // Find OTP record
+        // FIND OTP
         const otpRecord = await OTP.findOne({
             phone: normalizedPhone,
-            purpose
+            purpose: OTP_PURPOSE
         });
 
         if (!otpRecord) {
@@ -156,10 +167,12 @@ exports.verifyCustomerOTP = async (req, res) => {
             });
         }
 
-        // Check expiration
+        // CHECK EXPIRATION
         if (otpRecord.expiresAt.getTime() <= now.getTime()) {
             await OTP.deleteOne({
-                _id: otpRecord._id
+                _id: otpRecord._id,
+                phone: normalizedPhone,
+                purpose: OTP_PURPOSE
             });
 
             return res.status(400).json({
@@ -168,10 +181,12 @@ exports.verifyCustomerOTP = async (req, res) => {
             });
         }
 
-        // Check maximum attempts
-        if (otpRecord.attempts >= 5) {
+        // CHECK MAXIMUM ATTEMPTS
+        if (otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
             await OTP.deleteOne({
-                _id: otpRecord._id
+                _id: otpRecord._id,
+                phone: normalizedPhone,
+                purpose: OTP_PURPOSE
             });
 
             return res.status(429).json({
@@ -180,36 +195,44 @@ exports.verifyCustomerOTP = async (req, res) => {
             });
         }
 
-        // Generate hash of entered OTP
-        const enteredHash = generateOTPHash(otp);
-
-        // Validate stored hash format
+        // VALIDATE STORED HASH
         if (
             typeof otpRecord.otpHash !== "string" ||
             !/^[a-fA-F0-9]{64}$/.test(otpRecord.otpHash)
         ) {
-            console.error("Invalid stored customer OTP hash.");
+            await OTP.deleteOne({
+                _id: otpRecord._id,
+                otpHash: otpRecord.otpHash
+            });
 
-            return res.status(500).json({
+            return res.status(400).json({
                 success: false,
-                message: "Unable to verify OTP. Please request a new one."
+                message: "Invalid OTP record. Request a new OTP."
             });
         }
 
-        // Timing-safe comparison
+        // TIMING-SAFE COMPARISON
+        const enteredHash = generateOTPHash(otp);
+
         const isMatch = crypto.timingSafeEqual(
             Buffer.from(enteredHash, "hex"),
             Buffer.from(otpRecord.otpHash, "hex")
         );
 
-        // Handle incorrect OTP using atomic update
+        // HANDLE INCORRECT OTP
         if (!isMatch) {
             const updatedOTP = await OTP.findOneAndUpdate(
                 {
                     _id: otpRecord._id,
-                    attempts: { $lt: 5 },
-                    expiresAt: { $gt: new Date() },
-                    otpHash: otpRecord.otpHash
+                    phone: normalizedPhone,
+                    purpose: OTP_PURPOSE,
+                    otpHash: otpRecord.otpHash,
+                    attempts: {
+                        $lt: MAX_OTP_ATTEMPTS
+                    },
+                    expiresAt: {
+                        $gt: new Date()
+                    }
                 },
                 {
                     $inc: {
@@ -228,7 +251,7 @@ exports.verifyCustomerOTP = async (req, res) => {
                 });
             }
 
-            if (updatedOTP.attempts >= 5) {
+            if (updatedOTP.attempts >= MAX_OTP_ATTEMPTS) {
                 await OTP.deleteOne({
                     _id: updatedOTP._id,
                     otpHash: updatedOTP.otpHash
@@ -246,15 +269,25 @@ exports.verifyCustomerOTP = async (req, res) => {
             });
         }
 
-        // Consume OTP atomically.
-        // Only one concurrent request can successfully consume it.
+        // GENERATE TOKEN BEFORE CONSUMING OTP
+        // If token generation fails, the OTP remains available.
+        const token = generateToken(
+            normalizedPhone,
+            "customer"
+        );
+
+        // ATOMIC OTP CONSUMPTION
         const consumedOTP = await OTP.deleteOne({
             _id: otpRecord._id,
             phone: normalizedPhone,
-            purpose,
+            purpose: OTP_PURPOSE,
             otpHash: otpRecord.otpHash,
-            attempts: { $lt: 5 },
-            expiresAt: { $gt: new Date() }
+            attempts: {
+                $lt: MAX_OTP_ATTEMPTS
+            },
+            expiresAt: {
+                $gt: new Date()
+            }
         });
 
         if (consumedOTP.deletedCount !== 1) {
@@ -263,12 +296,6 @@ exports.verifyCustomerOTP = async (req, res) => {
                 message: "OTP is invalid, expired, or has already been used."
             });
         }
-
-        // Generate customer JWT token
-        const token = generateToken(
-            normalizedPhone,
-            "customer"
-        );
 
         return res.status(200).json({
             success: true,
