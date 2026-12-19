@@ -1,0 +1,517 @@
+
+.vehicle-animation {
+  position: relative;
+  width: 100%;
+  height: 175px;
+  margin: 5px auto 8px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 18px;
+  background: linear-gradient(
+    180deg,
+    #FFF9E9 0%,
+    #FFFDF7 72%,
+    #F5EEDC 100%
+  );
+}
+
+/* Sun */
+
+.breakdown-sun {
+  position: absolute;
+  width: 43px;
+  height: 43px;
+  top: 15px;
+  right: 16%;
+  border-radius: 50%;
+  background: #FACC15;
+  box-shadow: 0 0 0 9px rgba(234, 179, 8, 0.12);
+}
+
+/* Clouds */
+
+.breakdown-cloud {
+  position: absolute;
+  width: 55px;
+  height: 15px;
+  background: white;
+  border-radius: 20px;
+  opacity: 0.9;
+}
+
+.breakdown-cloud::before,
+.breakdown-cloud::after {
+  content: "";
+  position: absolute;
+  background: white;
+  border-radius: 50%;
+}
+
+.breakdown-cloud::before {
+  width: 22px;
+  height: 22px;
+  top: -10px;
+  left: 9px;
+}
+
+.breakdown-cloud::after {
+  width: 27px;
+  height: 27px;
+  top: -14px;
+  right: 7px;
+}
+
+.cloud-one {
+  top: 35px;
+  left: 12%;
+}
+
+.cloud-two {
+  top: 65px;
+  right: 30%;
+  transform: scale(0.7);
+}
+
+/* Road */
+
+.breakdown-road {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 27px;
+  height: 42px;
+  background: #57534E;
+  z-index: 1;
+}
+
+.breakdown-road-line {
+  position: absolute;
+  width: 100%;
+  height: 3px;
+  top: 20px;
+  background: repeating-linear-gradient(
+    to right,
+    #FFFFFF 0 30px,
+    transparent 30px 58px
+  );
+  animation: breakdownRoadMove 1.5s linear infinite;
+}
+
+@keyframes breakdownRoadMove {
+  to {
+    background-position: -58px 0;
+  }
+}
+
+/* Broken car position */
+
+.broken-car {
+  position: absolute;
+  width: 175px;
+  height: 92px;
+  left: calc(50% - 87px);
+  bottom: 32px;
+  z-index: 4;
+  animation: brokenCarShake 2.5s ease-in-out infinite;
+}
+
+@keyframes brokenCarShake {
+  0%, 90%, 100% {
+    transform: translateY(0) rotate(0);
+  }
+
+  92% {
+    transform: translateY(-1px) rotate(-0.5deg);
+  }
+
+  94% {
+    transform: translateY(1px) rotate(0.5deg);
+  }
+
+  96% {
+    transform: translateY(0) rotate(0);
+  }
+}
+
+/* Car shadow */
+
+.broken-car-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 15px;
+  width: 145px;
+  height: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 50%;
+  filter: blur(3px);
+}
+
+/* Car roof */
+
+.broken-car-roof {
+  position: absolute;
+  top: 9px;
+  left: 43px;
+  width: 88px;
+  height: 36px;
+  background: #7F1D1D;
+  border: 2px solid #5F1515;
+  border-radius: 32px 32px 5px 5px;
+  z-index: 2;
+}
+
+.broken-window {
+  position: absolute;
+  top: 5px;
+  height: 23px;
+  background: #DCEAF0;
+  border: 2px solid white;
+}
+
+.window-left {
+  left: 7px;
+  width: 34px;
+  border-radius: 17px 4px 3px 3px;
+}
+
+.window-right {
+  right: 7px;
+  width: 34px;
+  border-radius: 4px 17px 3px 3px;
+}
+
+/* Car body */
+
+.broken-car-body {
+  position: absolute;
+  left: 12px;
+  bottom: 11px;
+  width: 151px;
+  height: 36px;
+  background: #7F1D1D;
+  border: 2px solid #5F1515;
+  border-radius: 12px 17px 8px 8px;
+  z-index: 3;
+}
+
+.broken-car-front {
+  position: absolute;
+  right: -2px;
+  top: 4px;
+  width: 18px;
+  height: 23px;
+  background: #7F1D1D;
+  border-radius: 0 10px 5px 0;
+}
+
+.broken-headlight {
+  position: absolute;
+  right: 0;
+  top: 5px;
+  width: 8px;
+  height: 10px;
+  border-radius: 5px;
+  background: #FEF08A;
+  box-shadow: 0 0 8px #FACC15;
+}
+
+.broken-bumper {
+  position: absolute;
+  right: -4px;
+  bottom: 0;
+  width: 17px;
+  height: 5px;
+  background: #292524;
+  border-radius: 5px;
+}
+
+.broken-car-door-line {
+  position: absolute;
+  height: 23px;
+  width: 2px;
+  top: 4px;
+  left: 77px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* Hazard light */
+
+.hazard-light {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  top: 5px;
+  right: 12px;
+  border-radius: 50%;
+  background: #FACC15;
+  box-shadow: 0 0 10px #FACC15;
+  animation: hazardBlink 0.7s infinite alternate;
+}
+
+@keyframes hazardBlink {
+  from {
+    opacity: 0.3;
+    box-shadow: 0 0 2px #FACC15;
+  }
+
+  to {
+    opacity: 1;
+    box-shadow: 0 0 13px #FACC15;
+  }
+}
+
+/* Wheels */
+
+.broken-wheel {
+  position: absolute;
+  bottom: -12px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #292524;
+  border: 4px solid #44403C;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wheel-left {
+  left: 18px;
+}
+
+.wheel-right {
+  right: 18px;
+}
+
+.broken-wheel-center {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #D6D3D1;
+}
+
+/* Open bonnet */
+
+.broken-bonnet {
+  position: absolute;
+  top: 37px;
+  right: -2px;
+  width: 42px;
+  height: 10px;
+  background: #991B1B;
+  border: 2px solid #5F1515;
+  border-radius: 5px;
+  transform: rotate(-24deg);
+  transform-origin: left center;
+  z-index: 5;
+}
+
+/* Smoke */
+
+.smoke-container {
+  position: absolute;
+  left: calc(50% + 40px);
+  bottom: 115px;
+  width: 55px;
+  height: 55px;
+  z-index: 3;
+}
+
+.smoke {
+  position: absolute;
+  bottom: 0;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: rgba(120, 113, 108, 0.35);
+  filter: blur(3px);
+  animation: smokeRise 2s ease-out infinite;
+}
+
+.smoke-one {
+  left: 3px;
+  animation-delay: 0s;
+}
+
+.smoke-two {
+  left: 19px;
+  animation-delay: 0.65s;
+}
+
+.smoke-three {
+  left: 33px;
+  animation-delay: 1.2s;
+}
+
+@keyframes smokeRise {
+  0% {
+    transform: translate(0, 10px) scale(0.5);
+    opacity: 0;
+  }
+
+  30% {
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: translate(10px, -45px) scale(1.7);
+    opacity: 0;
+  }
+}
+
+/* Warning triangle */
+
+.warning-triangle {
+  position: absolute;
+  left: calc(50% - 120px);
+  bottom: 47px;
+  width: 31px;
+  height: 29px;
+  z-index: 5;
+  background: #DC2626;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: warningBlink 1.5s ease-in-out infinite;
+}
+
+.warning-triangle-inner {
+  position: absolute;
+  width: 23px;
+  height: 22px;
+  bottom: 2px;
+  background: #FFF7ED;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.warning-triangle-inner span {
+  position: absolute;
+  top: 5px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #DC2626;
+}
+
+@keyframes warningBlink {
+  50% {
+    filter: drop-shadow(0 0 5px rgba(220, 38, 38, 0.5));
+  }
+}
+
+/* Assistance indicator */
+
+.assistance-indicator {
+  position: absolute;
+  right: calc(50% - 133px);
+  bottom: 78px;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  background: #15803D;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+  box-shadow: 0 3px 10px rgba(21, 128, 61, 0.25);
+}
+
+.assistance-icon {
+  color: white;
+  font-size: 19px;
+  font-weight: 800;
+  z-index: 2;
+}
+
+.assistance-pulse {
+  position: absolute;
+  inset: -5px;
+  border: 2px solid #15803D;
+  border-radius: 50%;
+  animation: assistancePulse 1.6s ease-out infinite;
+}
+
+@keyframes assistancePulse {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+/* Caption */
+
+.breakdown-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  color: #57534E;
+  font-size: 10px;
+  font-weight: 600;
+  z-index: 7;
+}
+
+.caption-status-dot {
+  width: 6px;
+  height: 6px;
+  background: #15803D;
+  border-radius: 50%;
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  .vehicle-animation {
+    height: 155px;
+    margin-top: 5px;
+  }
+
+  .broken-car {
+    transform: scale(0.85);
+    transform-origin: bottom center;
+    left: calc(50% - 87px);
+    bottom: 30px;
+  }
+
+  .breakdown-caption {
+    font-size: 9px;
+  }
+
+  .breakdown-sun {
+    width: 35px;
+    height: 35px;
+  }
+
+  .warning-triangle {
+    left: calc(50% - 115px);
+  }
+
+  .assistance-indicator {
+    right: calc(50% - 125px);
+  }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .broken-car,
+  .hazard-light,
+  .smoke,
+  .warning-triangle,
+  .assistance-pulse,
+  .breakdown-road-line {
+    animation: none;
+  }
+}
