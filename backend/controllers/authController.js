@@ -447,9 +447,7 @@ exports.login = async (req, res) => {
     }
 };
 
-// =====================================
 // GET MY PROFILE
-// =====================================
 
 exports.getMyProfile = async (req, res) => {
     try {
@@ -495,3 +493,207 @@ exports.getMyProfile = async (req, res) => {
         });
     }
 };
+
+// GET ALL CUSTOMERS WITH SEARCH & FILTER
+
+exports.getAllCustomers = async (req, res) => {
+    try {
+        const { search, status } = req.query;
+
+        const filter = {
+            role: "customer"
+        };
+
+        if (search && search.trim()) {
+            const searchRegex = new RegExp(
+                search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+                "i"
+            );
+
+            filter.$or = [
+                { name: searchRegex },
+                { phone: searchRegex },
+                { email: searchRegex }
+            ];
+        }
+
+        if (status === "active") {
+            filter.isBlocked = false;
+        } else if (status === "blocked") {
+            filter.isBlocked = true;
+        }
+
+        const customers = await User.find(filter)
+            .select("-password")
+            .sort({ createdAt: -1 })
+            .limit(200);
+
+        return res.status(200).json({
+            success: true,
+            count: customers.length,
+            customers
+        });
+
+    } catch (error) {
+        console.error("Get all customers error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve customers."
+        });
+    }
+};
+
+
+// GET SINGLE CUSTOMER DETAILS
+
+exports.getCustomerDetails = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!mongoose.isValidObjectId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid customer ID."
+            });
+        }
+
+        const customer = await User.findOne({
+            _id: id,
+            role: "customer"
+        }).select("-password");
+
+        if (!customer) {
+            return res.status(404).json({
+                success: false,
+                message: "Customer not found."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            customer
+        });
+
+    } catch (error) {
+        console.error("Get customer details error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve customer details."
+        });
+    }
+};
+
+
+// BLOCK CUSTOMER
+
+exports.blockCustomer = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!mongoose.isValidObjectId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid customer ID."
+            });
+        }
+
+        const customer = await User.findOne({
+            _id: id,
+            role: "customer"
+        });
+
+        if (!customer) {
+            return res.status(404).json({
+                success: false,
+                message: "Customer not found."
+            });
+        }
+
+        if (customer.isBlocked) {
+            return res.status(400).json({
+                success: false,
+                message: "Customer is already blocked."
+            });
+        }
+
+        customer.isBlocked = true;
+        await customer.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Customer blocked successfully.",
+            customer: {
+                id: customer._id,
+                name: customer.name,
+                isBlocked: customer.isBlocked
+            }
+        });
+
+    } catch (error) {
+        console.error("Block customer error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to block customer."
+        });
+    }
+};
+
+
+// UNBLOCK CUSTOMER
+
+exports.unblockCustomer = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!mongoose.isValidObjectId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid customer ID."
+            });
+        }
+
+        const customer = await User.findOne({
+            _id: id,
+            role: "customer"
+        });
+
+        if (!customer) {
+            return res.status(404).json({
+                success: false,
+                message: "Customer not found."
+            });
+        }
+
+        if (!customer.isBlocked) {
+            return res.status(400).json({
+                success: false,
+                message: "Customer is not blocked."
+            });
+        }
+
+        customer.isBlocked = false;
+        await customer.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Customer unblocked successfully.",
+            customer: {
+                id: customer._id,
+                name: customer.name,
+                isBlocked: customer.isBlocked
+            }
+        });
+
+    } catch (error) {
+        console.error("Unblock customer error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to unblock customer."
+        });
+    }
+};
+

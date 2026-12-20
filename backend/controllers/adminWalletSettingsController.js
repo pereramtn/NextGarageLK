@@ -1,7 +1,7 @@
 
 const SystemSetting = require("../models/SystemSetting");
 
-// Get wallet and provider report settings
+// Get wallet, provider report and commission settings
 const getWalletSettings = async (req, res) => {
     try {
         const settings = await SystemSetting.findOne({
@@ -19,12 +19,16 @@ const getWalletSettings = async (req, res) => {
             success: true,
             settings: {
                 commissionRate: settings.commissionRate,
+                commissionBillingCycle: settings.commissionBillingCycle,
+                commissionPaymentDeadlineDays:
+                    settings.commissionPaymentDeadlineDays,
+                autoSuspendForOverdueCommission:
+                    settings.autoSuspendForOverdueCommission,
                 minimumWalletBalance: settings.minimumWalletBalance,
                 providerReportThreshold: settings.providerReportThreshold,
                 updatedAt: settings.updatedAt
             }
         });
-
     } catch (error) {
         console.error("Get settings error:", error);
 
@@ -35,19 +39,21 @@ const getWalletSettings = async (req, res) => {
     }
 };
 
-
-// Update wallet and provider report settings
+// Update wallet, provider report and commission settings
 const updateWalletSettings = async (req, res) => {
     try {
         const {
             commissionRate,
+            commissionBillingCycle,
+            commissionPaymentDeadlineDays,
+            autoSuspendForOverdueCommission,
             minimumWalletBalance,
             providerReportThreshold
         } = req.body;
 
         const updates = {};
 
-        // Update commission rate
+        // Commission rate
         if (commissionRate !== undefined) {
             const rate = Number(commissionRate);
 
@@ -61,7 +67,50 @@ const updateWalletSettings = async (req, res) => {
             updates.commissionRate = rate;
         }
 
-        // Update minimum wallet balance
+        // Commission billing cycle
+        if (commissionBillingCycle !== undefined) {
+            if (commissionBillingCycle !== "weekly") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Only weekly commission billing is currently supported."
+                });
+            }
+
+            updates.commissionBillingCycle = commissionBillingCycle;
+        }
+
+        // Payment deadline
+        if (commissionPaymentDeadlineDays !== undefined) {
+            const deadline = Number(commissionPaymentDeadlineDays);
+
+            if (
+                !Number.isInteger(deadline) ||
+                deadline < 1 ||
+                deadline > 30
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Payment deadline must be between 1 and 30 days."
+                });
+            }
+
+            updates.commissionPaymentDeadlineDays = deadline;
+        }
+
+        // Automatic suspension
+        if (autoSuspendForOverdueCommission !== undefined) {
+            if (typeof autoSuspendForOverdueCommission !== "boolean") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Automatic suspension must be true or false."
+                });
+            }
+
+            updates.autoSuspendForOverdueCommission =
+                autoSuspendForOverdueCommission;
+        }
+
+        // Minimum wallet balance
         if (minimumWalletBalance !== undefined) {
             const minimum = Number(minimumWalletBalance);
 
@@ -79,7 +128,7 @@ const updateWalletSettings = async (req, res) => {
             updates.minimumWalletBalance = minimum;
         }
 
-        // Update provider report threshold
+        // Provider report threshold
         if (providerReportThreshold !== undefined) {
             const threshold = Number(providerReportThreshold);
 
@@ -90,7 +139,7 @@ const updateWalletSettings = async (req, res) => {
             ) {
                 return res.status(400).json({
                     success: false,
-                    message: "Provider report threshold must be an integer between 1 and 100."
+                    message: "Provider report threshold must be between 1 and 100."
                 });
             }
 
@@ -122,12 +171,16 @@ const updateWalletSettings = async (req, res) => {
             message: "System settings updated successfully.",
             settings: {
                 commissionRate: settings.commissionRate,
+                commissionBillingCycle: settings.commissionBillingCycle,
+                commissionPaymentDeadlineDays:
+                    settings.commissionPaymentDeadlineDays,
+                autoSuspendForOverdueCommission:
+                    settings.autoSuspendForOverdueCommission,
                 minimumWalletBalance: settings.minimumWalletBalance,
                 providerReportThreshold: settings.providerReportThreshold,
                 updatedAt: settings.updatedAt
             }
         });
-
     } catch (error) {
         console.error("Update settings error:", error);
 
@@ -137,7 +190,6 @@ const updateWalletSettings = async (req, res) => {
         });
     }
 };
-
 
 module.exports = {
     getWalletSettings,
