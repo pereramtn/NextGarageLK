@@ -310,6 +310,7 @@ const updateProviderLocation = async (req, res) => {
 
 
 // Update provider availability (Online / Offline)
+
 const updateProviderAvailability = async (req, res) => {
     try {
         const { isActive } = req.body;
@@ -331,6 +332,8 @@ const updateProviderAvailability = async (req, res) => {
         }
 
         if (isActive === true) {
+
+            // Blocked or suspended accounts cannot go online.
             if (
                 provider.isBlocked ||
                 provider.adminAccessStatus !== "allowed"
@@ -341,15 +344,16 @@ const updateProviderAvailability = async (req, res) => {
                 });
             }
 
+            // Admin approval and document approval are required.
+            // Phone OTP verification is NOT required.
             if (
-                !provider.isPhoneVerified ||
                 provider.verificationStatus !== "approved" ||
                 provider.documentStatus !== "approved" ||
                 !provider.isVerified
             ) {
                 return res.status(403).json({
                     success: false,
-                    message: "Your provider account must be fully verified before going online."
+                    message: "Your provider account must be approved before going online."
                 });
             }
         }
@@ -378,6 +382,7 @@ const updateProviderAvailability = async (req, res) => {
         });
     }
 };
+
 
 
 // Get provider availability

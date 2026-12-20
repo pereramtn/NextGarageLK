@@ -9,7 +9,10 @@ const {
 } = require("../services/notificationService");
 
 
+// =====================================
 // VALIDATE MONGODB OBJECTID
+// =====================================
+
 const isValidId = (id) => {
     return (
         typeof id === "string" &&
@@ -18,7 +21,10 @@ const isValidId = (id) => {
 };
 
 
+// =====================================
 // SAFELY SEND CUSTOMER NOTIFICATIONS
+// =====================================
+
 const sendCustomerNotification = async (data) => {
     try {
         await notifyCustomer(data);
@@ -27,10 +33,13 @@ const sendCustomerNotification = async (data) => {
     }
 };
 
+// =====================================
+// CHECK PROVIDER ACCOUNT APPROVAL
+// =====================================
 
-// CHECK PROVIDER ACCOUNT APPROVAL AND ELIGIBILITY
-// This does not check online/offline status.
-
+// Provider must be approved, verified,
+// not blocked, and not suspended.
+// OTP verification is NOT required.
 
 const getApprovedProvider = async (providerId) => {
     return Provider.findOne({
@@ -38,15 +47,18 @@ const getApprovedProvider = async (providerId) => {
         verificationStatus: "approved",
         documentStatus: "approved",
         isVerified: true,
-        adminAccessStatus: "allowed",
-        isBlocked: false
+        adminAccessStatus: { $ne: "suspended" },
+        isBlocked: { $ne: true },
+        commissionSuspended: { $ne: true }
     }).select("_id isActive");
 };
 
 
+// =====================================
+// CHECK PROVIDER ELIGIBILITY FOR NEW BOOKINGS
+// =====================================
 
-// CHECK WHETHER PROVIDER CAN ACCEPT NEW BOOKINGS
-// Provider must be online to accept a new booking.
+// Provider must also be online to accept new bookings.
 
 const getEligibleProvider = async (providerId) => {
     return Provider.findOne({
@@ -55,14 +67,16 @@ const getEligibleProvider = async (providerId) => {
         documentStatus: "approved",
         isVerified: true,
         isActive: true,
-        adminAccessStatus: "allowed",
-        isBlocked: false
+        adminAccessStatus: { $ne: "suspended" },
+        isBlocked: { $ne: true },
+        commissionSuspended: { $ne: true }
     }).select("_id isActive");
 };
 
-
-
+// =====================================
 // VALIDATE OPTIONAL SEARCH FILTERS
+// =====================================
+
 const validateOptionalQueryString = (
     value,
     fieldName,
@@ -93,14 +107,21 @@ const validateOptionalQueryString = (
 };
 
 
-// ESCAPE SPECIAL REGEX CHARACTERS
+// =====================================
+// ESCAPE REGEX SPECIAL CHARACTERS
+// =====================================
+
 const escapeRegex = (value) => {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
 
 
+// =====================================
 // PARSE DATE AS SRI LANKA LOCAL DATE
+// =====================================
+
 // Sri Lanka timezone: UTC +05:30
+
 const parseSriLankaDate = (value) => {
     if (
         typeof value !== "string" ||
@@ -111,9 +132,10 @@ const parseSriLankaDate = (value) => {
 
     const [year, month, day] = value.split("-").map(Number);
 
-    const dateCheck = new Date(
-        Date.UTC(year, month - 1, day)
-    );
+    const dateCheck = new Date(0);
+
+    dateCheck.setUTCFullYear(year, month - 1, day);
+    dateCheck.setUTCHours(0, 0, 0, 0);
 
     if (
         dateCheck.getUTCFullYear() !== year ||
@@ -126,13 +148,16 @@ const parseSriLankaDate = (value) => {
     const sriLankaOffsetMinutes = 330;
 
     return new Date(
-        Date.UTC(year, month - 1, day) -
+        dateCheck.getTime() -
         sriLankaOffsetMinutes * 60 * 1000
     );
 };
 
 
+// =====================================
 // GET NEXT SRI LANKA LOCAL DAY
+// =====================================
+
 const getNextSriLankaDate = (date) => {
     return new Date(
         date.getTime() + 24 * 60 * 60 * 1000
@@ -140,16 +165,32 @@ const getNextSriLankaDate = (date) => {
 };
 
 
-// VIEW BOOKINGS RECEIVED BY LOGGED-IN PROVIDER
+// =====================================
+// CHECK PROVIDER ACCESS
+// =====================================
+
+const checkProviderApproval = async (providerId) => {
+    const provider = await getApprovedProvider(providerId);
+
+    return provider;
+};
+
+
+// =====================================
+// GET PROVIDER BOOKINGS
+// =====================================
+
+// Only approved, verified, non-blocked and
+// non-suspended providers can access booking data.
+
 const getProviderBookings = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id)
-            .select("_id");
+        const provider = await checkProviderApproval(req.user.id);
 
         if (!provider) {
-            return res.status(404).json({
+            return res.status(403).json({
                 success: false,
-                message: "Provider account not found."
+                message: "Your provider account is not approved or is currently restricted."
             });
         }
 
@@ -168,7 +209,9 @@ const getProviderBookings = async (req, res) => {
             provider: provider._id
         };
 
-        // VALIDATE STATUS
+
+        // VALIDATE BOOKING STATUS
+
         const validStatuses = [
             "pending",
             "accepted",
@@ -194,7 +237,9 @@ const getProviderBookings = async (req, res) => {
             filter.status = status;
         }
 
+
         // VALIDATE SEARCH
+
         const searchValidation = validateOptionalQueryString(
             search,
             "search value",
@@ -235,7 +280,9 @@ const getProviderBookings = async (req, res) => {
             ];
         }
 
+
         // VALIDATE VEHICLE TYPE
+
         const vehicleValidation = validateOptionalQueryString(
             vehicleType,
             "vehicle type",
@@ -256,7 +303,9 @@ const getProviderBookings = async (req, res) => {
             };
         }
 
+
         // VALIDATE DATE FILTERS
+
         if (
             startDate !== undefined ||
             endDate !== undefined
@@ -286,7 +335,6 @@ const getProviderBookings = async (req, res) => {
                     });
                 }
 
-                // Exclusive next-day boundary
                 dateFilter.$lt = getNextSriLankaDate(end);
             }
 
@@ -304,7 +352,9 @@ const getProviderBookings = async (req, res) => {
             filter.createdAt = dateFilter;
         }
 
+
         // VALIDATE PAGINATION
+
         if (
             typeof page !== "string" ||
             typeof limit !== "string"
@@ -334,7 +384,9 @@ const getProviderBookings = async (req, res) => {
             });
         }
 
+
         // VALIDATE SORTING
+
         if (
             typeof sort !== "string" ||
             !["newest", "oldest"].includes(sort)
@@ -344,6 +396,9 @@ const getProviderBookings = async (req, res) => {
                 message: "Sort must be newest or oldest."
             });
         }
+
+
+        // FETCH BOOKINGS
 
         const totalBookings = await Booking.countDocuments(filter);
 
@@ -406,16 +461,18 @@ const getProviderBookings = async (req, res) => {
 };
 
 
-// VIEW INDIVIDUAL BOOKING DETAILS
+// =====================================
+// GET INDIVIDUAL BOOKING DETAILS
+// =====================================
+
 const getProviderBookingDetails = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id)
-            .select("_id");
+        const provider = await checkProviderApproval(req.user.id);
 
         if (!provider) {
-            return res.status(404).json({
+            return res.status(403).json({
                 success: false,
-                message: "Provider account not found."
+                message: "Your provider account is not approved or is currently restricted."
             });
         }
 
@@ -464,16 +521,18 @@ const getProviderBookingDetails = async (req, res) => {
 };
 
 
-// GET BOOKING STATISTICS
+// =====================================
+// GET PROVIDER BOOKING STATISTICS
+// =====================================
+
 const getProviderBookingStatistics = async (req, res) => {
     try {
-        const provider = await Provider.findById(req.user.id)
-            .select("_id");
+        const provider = await checkProviderApproval(req.user.id);
 
         if (!provider) {
-            return res.status(404).json({
+            return res.status(403).json({
                 success: false,
-                message: "Provider account not found."
+                message: "Your provider account is not approved or is currently restricted."
             });
         }
 
@@ -533,8 +592,12 @@ const getProviderBookingStatistics = async (req, res) => {
 };
 
 
+// =====================================
 // ACCEPT A NEW BOOKING
-// Provider must be ONLINE.
+// =====================================
+
+// Provider must be APPROVED and ONLINE.
+
 const acceptBooking = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -578,7 +641,8 @@ const acceptBooking = async (req, res) => {
             });
         }
 
-        // Confirm provider is still eligible and online
+        // Confirm provider is still approved and online.
+
         const stillEligible = await getEligibleProvider(req.user.id);
 
         if (!stillEligible) {
@@ -627,8 +691,13 @@ const acceptBooking = async (req, res) => {
 };
 
 
+// =====================================
 // REJECT A PENDING BOOKING
-// An approved provider can reject a pending booking even when offline.
+// =====================================
+
+// Approved provider can reject a booking even when offline.
+// Suspended and blocked providers cannot reject bookings.
+
 const rejectBooking = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -717,9 +786,14 @@ const rejectBooking = async (req, res) => {
 };
 
 
+// =====================================
 // START SERVICE
-// An approved provider can start an already accepted booking
+// =====================================
+
+// Approved provider can start an accepted booking
 // even after switching to OFFLINE.
+// Provider must not be blocked or suspended.
+
 const startService = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -788,9 +862,14 @@ const startService = async (req, res) => {
 };
 
 
+// =====================================
 // SUBMIT FINAL SERVICE PRICE
-// An approved provider can submit the price for an existing
-// in-progress booking even after switching to OFFLINE.
+// =====================================
+
+// Approved provider can submit the price for an
+// in-progress booking even when offline.
+// Suspended and blocked providers cannot submit.
+
 const submitFinalPrice = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
@@ -878,7 +957,10 @@ const submitFinalPrice = async (req, res) => {
 };
 
 
+// =====================================
 // EXPORT CONTROLLERS
+// =====================================
+
 module.exports = {
     getProviderBookings,
     getProviderBookingDetails,

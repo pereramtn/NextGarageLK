@@ -65,6 +65,10 @@ const providerImagesPath = path.join(
     "provider-images"
 );
 
+const {
+    startCommissionScheduler
+} = require("./services/commissionScheduler");
+
 app.use(
     "/uploads/provider-images",
     express.static(providerImagesPath, {
@@ -230,6 +234,9 @@ app.use((error, req, res, next) => {
 const startServer = async () => {
     try {
         await connectDB();
+
+        // START WEEKLY COMMISSION SCHEDULER
+        startCommissionScheduler();
 
         const PORT = process.env.PORT || 5000;
 

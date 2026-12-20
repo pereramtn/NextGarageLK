@@ -7,6 +7,7 @@ const Service = require("../models/Service");
 const Booking = require("../models/Booking");
 const WalletTransaction = require("../models/WalletTransaction");
 const SystemSetting = require("../models/SystemSetting");
+const BookingCommission = require("../models/BookingCommission");
 
 const {
     notifyProvider,
@@ -471,6 +472,7 @@ const checkBookingStatus = async (req, res) => {
 // CONFIRM FINAL SERVICE PRICE
 // PROCESS PROVIDER COMMISSION
 
+
 const confirmBookingPrice = async (req, res) => {
     let session;
 
@@ -497,13 +499,10 @@ const confirmBookingPrice = async (req, res) => {
         let completedBooking = null;
         let commissionAmount = 0;
         let commissionRate = 0;
-        let minimumWalletBalance = 0;
-        let walletBalanceAfter = 0;
 
         await session.withTransaction(async () => {
 
             // 1. Find customer's booking
-
             const booking = await Booking.findOne({
                 bookingNumber,
                 customerPhone,
@@ -516,20 +515,16 @@ const confirmBookingPrice = async (req, res) => {
                 throw new Error("BOOKING_NOT_AVAILABLE");
             }
 
-            // 2. Get provider wallet
-
+            // 2. Get provider
             const provider = await Provider.findById(
                 booking.provider
-            )
-                .select("+walletBalance +totalCommissionPaid")
-                .session(session);
+            ).session(session);
 
             if (!provider) {
                 throw new Error("PROVIDER_NOT_FOUND");
             }
 
-            // 3. Get global wallet settings
-
+            // 3. Get commission settings
             const settings = await SystemSetting.findOne({
                 settingKey: "global"
             }).session(session);
@@ -538,32 +533,27 @@ const confirmBookingPrice = async (req, res) => {
                 throw new Error("WALLET_SETTINGS_NOT_FOUND");
             }
 
-            commissionRate = settings.commissionRate;
-            minimumWalletBalance = settings.minimumWalletBalance;
+            commissionRate = Number(settings.commissionRate);
+
+            if (
+                !Number.isFinite(commissionRate) ||
+                commissionRate < 0 ||
+                commissionRate > 100
+            ) {
+                throw new Error("INVALID_COMMISSION_RATE");
+            }
 
             // 4. Calculate commission
-
-            const calculatedCommission =
-                (booking.finalPrice * commissionRate) / 100;
-
             commissionAmount = Math.round(
-                (calculatedCommission + Number.EPSILON) * 100
-            ) / 100;
-
-            // 5. Calculate wallet balance
-
-            const balanceBefore = Number(
-                provider.walletBalance || 0
-            );
-
-            walletBalanceAfter = Math.round(
-                (balanceBefore - commissionAmount + Number.EPSILON) * 100
+                (
+                    (Number(booking.finalPrice) * commissionRate / 100)
+                    + Number.EPSILON
+                ) * 100
             ) / 100;
 
             const now = new Date();
 
-            // 6. Complete booking atomically
-
+            // 5. Complete booking atomically
             const updatedBooking = await Booking.findOneAndUpdate(
                 {
                     _id: booking._id,
@@ -588,57 +578,26 @@ const confirmBookingPrice = async (req, res) => {
                 throw new Error("BOOKING_ALREADY_PROCESSED");
             }
 
-            // 7. Update provider wallet
-            // OPTION B:
-            // Do not automatically change provider.isActive.
-            // Manual online/offline status remains unchanged.
+            // 6. Create unpaid commission record
+            // Unique booking index prevents duplicate commission records.
 
-            const updatedProvider = await Provider.findByIdAndUpdate(
-                provider._id,
-                {
-                    $inc: {
-                        walletBalance: -commissionAmount,
-                        totalCommissionPaid: commissionAmount
-                    }
-                },
-                {
-                    new: true,
-                    runValidators: true,
-                    session
-                }
+            await BookingCommission.create(
+                [{
+                    booking: booking._id,
+                    provider: provider._id,
+                    servicePrice: Number(booking.finalPrice),
+                    commissionRate,
+                    commissionAmount,
+                    status: "unbilled",
+                    confirmedAt: now
+                }],
+                { session }
             );
-
-            if (!updatedProvider) {
-                throw new Error("PROVIDER_UPDATE_FAILED");
-            }
-
-            // 8. Create wallet ledger transaction
-
-            if (commissionAmount > 0) {
-                await WalletTransaction.create(
-                    [{
-                        provider: provider._id,
-                        booking: booking._id,
-                        type: "commission",
-                        direction: "debit",
-                        amount: commissionAmount,
-                        balanceBefore,
-                        balanceAfter: walletBalanceAfter,
-
-                        idempotencyKey:
-                            `commission:${booking._id}`,
-
-                        description:
-                            `Service commission (${commissionRate}%) for booking ${booking.bookingNumber}`
-                    }],
-                    { session }
-                );
-            }
 
             completedBooking = updatedBooking;
         });
 
-        // 9. Notifications after successful transaction
+        // 7. Notifications after successful transaction
 
         await safeNotify(
             notifyCustomer,
@@ -658,13 +617,11 @@ const confirmBookingPrice = async (req, res) => {
                 providerId: completedBooking.provider,
                 bookingId: completedBooking._id,
                 title: "Service Price Confirmed",
-                message: `The customer has confirmed the final price for booking ${completedBooking.bookingNumber}. Your booking is now completed.`,
+                message: `The customer has confirmed the final price for booking ${completedBooking.bookingNumber}. Commission of ${commissionAmount.toFixed(2)} (${commissionRate}%) has been recorded for your next weekly invoice.`,
                 type: "price_confirmed"
             },
             "Provider price confirmation"
         );
-
-        // 10. Return result
 
         return res.status(200).json({
             success: true,
@@ -680,17 +637,8 @@ const confirmBookingPrice = async (req, res) => {
 
             commission: {
                 rate: commissionRate,
-                amount: commissionAmount
-            },
-
-            wallet: {
-                balance: walletBalanceAfter,
-                minimumBalance: minimumWalletBalance,
-
-                // Wallet eligibility is separate from manual availability.
-
-                canAcceptNewBookings:
-                    walletBalanceAfter >= minimumWalletBalance
+                amount: commissionAmount,
+                status: "unbilled"
             }
         });
 
@@ -720,31 +668,30 @@ const confirmBookingPrice = async (req, res) => {
         if (error.message === "WALLET_SETTINGS_NOT_FOUND") {
             return res.status(500).json({
                 success: false,
-                message: "Wallet settings have not been initialized. Please contact the administrator."
+                message: "Commission settings have not been initialized."
             });
         }
 
-        if (error.message === "PROVIDER_UPDATE_FAILED") {
+        if (error.message === "INVALID_COMMISSION_RATE") {
             return res.status(500).json({
                 success: false,
-                message: "Unable to update provider wallet."
+                message: "Invalid commission settings."
             });
         }
 
         if (
             error.code === 11000 &&
-            error.keyPattern &&
-            error.keyPattern.idempotencyKey
+            error.keyPattern?.booking
         ) {
             return res.status(409).json({
                 success: false,
-                message: "A commission transaction already exists for this booking."
+                message: "Commission already exists for this booking."
             });
         }
 
         return res.status(500).json({
             success: false,
-            message: "Unable to confirm booking and process commission."
+            message: "Unable to confirm booking and record commission."
         });
 
     } finally {
@@ -753,6 +700,7 @@ const confirmBookingPrice = async (req, res) => {
         }
     }
 };
+
 
 
 // DISPUTE FINAL SERVICE PRICE (PROTECTED)

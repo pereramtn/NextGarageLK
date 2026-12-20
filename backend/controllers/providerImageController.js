@@ -8,13 +8,15 @@ const uploadDirectory = path.resolve(
     "../uploads/provider-images"
 );
 
-// Safely delete an image belonging to the provider image directory
+// Maximum profile and garage images
+const MAX_GARAGE_IMAGES = 3;
+
+// Safely delete an image belonging to provider-images directory
 const deleteImageFile = (imagePath) => {
     if (!imagePath) return;
 
     const filename = path.basename(imagePath);
 
-    // Only allow generated image filenames
     if (!/^[a-f0-9-]+\.(jpg|jpeg|png|webp)$/i.test(filename)) {
         return;
     }
@@ -30,15 +32,39 @@ const deleteImageFile = (imagePath) => {
     }
 };
 
+// Cleanup newly uploaded files
+const cleanupUploadedFiles = (files) => {
+    files.forEach((file) => {
+        try {
+            if (file.path && fs.existsSync(file.path)) {
+                fs.unlinkSync(file.path);
+            }
+        } catch (error) {
+            console.error("Image cleanup error:", error);
+        }
+    });
+};
+
+// Get uploaded files from multer fields()
+const getUploadedFiles = (req) => {
+    const files = req.files || {};
+
+    return [
+        ...(files.profileImage || []),
+        ...(files.garageImages || [])
+    ];
+};
 
 // Upload provider profile and garage images
 const uploadProviderImages = async (req, res) => {
-    const uploadedFiles = req.files || [];
+    const uploadedFiles = getUploadedFiles(req);
 
     try {
         const provider = await Provider.findById(req.user.id);
 
         if (!provider) {
+            cleanupUploadedFiles(uploadedFiles);
+
             return res.status(404).json({
                 success: false,
                 message: "Provider not found."
@@ -49,24 +75,23 @@ const uploadProviderImages = async (req, res) => {
             provider.isBlocked ||
             provider.adminAccessStatus === "suspended"
         ) {
+            cleanupUploadedFiles(uploadedFiles);
+
             return res.status(403).json({
                 success: false,
                 message: "Your provider account cannot be updated at this time."
             });
         }
 
-        const profileImages = uploadedFiles.filter(
-            file => file.fieldname === "profileImage"
-        );
-
-        const garageImages = uploadedFiles.filter(
-            file => file.fieldname === "garageImages"
-        );
+        const profileImages = req.files?.profileImage || [];
+        const garageImages = req.files?.garageImages || [];
 
         if (
             profileImages.length > 1 ||
             garageImages.length > 2
         ) {
+            cleanupUploadedFiles(uploadedFiles);
+
             return res.status(400).json({
                 success: false,
                 message: "Invalid image upload count."
@@ -80,6 +105,20 @@ const uploadProviderImages = async (req, res) => {
             });
         }
 
+        const currentGarageImages = provider.garageImages || [];
+
+        if (
+            currentGarageImages.length + garageImages.length >
+            MAX_GARAGE_IMAGES
+        ) {
+            cleanupUploadedFiles(uploadedFiles);
+
+            return res.status(400).json({
+                success: false,
+                message: `You can upload a maximum of ${MAX_GARAGE_IMAGES} garage images.`
+            });
+        }
+
         const oldProfileImage = provider.profileImage;
 
         if (profileImages.length === 1) {
@@ -88,21 +127,12 @@ const uploadProviderImages = async (req, res) => {
         }
 
         if (garageImages.length > 0) {
-    const currentGarageImages = provider.garageImages || [];
+            const newImages = garageImages.map(
+                file => `/uploads/provider-images/${file.filename}`
+            );
 
-    if (currentGarageImages.length + garageImages.length > 2) {
-        return res.status(400).json({
-            success: false,
-            message: "You can upload a maximum of 2 garage images."
-        });
-    }
-
-    const newImages = garageImages.map(
-        file => `/uploads/provider-images/${file.filename}`
-    );
-
-    provider.garageImages.push(...newImages);
-}
+            provider.garageImages.push(...newImages);
+        }
 
         await provider.save();
 
@@ -126,16 +156,7 @@ const uploadProviderImages = async (req, res) => {
     } catch (error) {
         console.error("Provider image upload error:", error);
 
-        // Remove newly uploaded files if saving fails
-        uploadedFiles.forEach(file => {
-            try {
-                if (fs.existsSync(file.path)) {
-                    fs.unlinkSync(file.path);
-                }
-            } catch (cleanupError) {
-                console.error("Image cleanup error:", cleanupError);
-            }
-        });
+        cleanupUploadedFiles(uploadedFiles);
 
         return res.status(500).json({
             success: false,
@@ -203,10 +224,14 @@ const deleteGarageImage = async (req, res) => {
     try {
         const { imageName } = req.params;
 
-        if (!imageName) {
+        if (
+            !imageName ||
+            imageName !== path.basename(imageName) ||
+            !/^[a-f0-9-]+\.(jpg|jpeg|png|webp)$/i.test(imageName)
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Garage image name is required."
+                message: "Invalid garage image name."
             });
         }
 
@@ -241,10 +266,9 @@ const deleteGarageImage = async (req, res) => {
             });
         }
 
-        provider.garageImages =
-            provider.garageImages.filter(
-                image => image !== imagePath
-            );
+        provider.garageImages = provider.garageImages.filter(
+            image => image !== imagePath
+        );
 
         await provider.save();
 
