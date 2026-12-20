@@ -11,7 +11,6 @@ if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// File storage
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
         cb(null, uploadDir);
@@ -26,17 +25,14 @@ const storage = multer.diskStorage({
     }
 });
 
-// Allowed file types
 const allowedTypes = {
     "image/jpeg": [".jpg", ".jpeg"],
     "image/png": [".png"],
     "application/pdf": [".pdf"]
 };
 
-// File validation
 const fileFilter = (req, file, cb) => {
     const extension = path.extname(file.originalname).toLowerCase();
-
     const allowedExtensions = allowedTypes[file.mimetype];
 
     if (
@@ -51,15 +47,25 @@ const fileFilter = (req, file, cb) => {
     cb(null, true);
 };
 
-// Multer configuration
+// Existing uploads: business documents and other files
 const upload = multer({
     storage,
     fileFilter,
-
     limits: {
         fileSize: 5 * 1024 * 1024,
         files: 6
     }
 });
 
+// Commission payment proof: one file only
+const paymentProofUpload = multer({
+    storage,
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 1
+    }
+});
+
 module.exports = upload;
+module.exports.paymentProofUpload = paymentProofUpload;

@@ -14,6 +14,7 @@ const ALLOWED_PRICE_TYPES = [
 
 
 // CHECK WHETHER PROVIDER IS PERMITTED TO MANAGE SERVICES
+
 const getEligibleProvider = async (providerId) => {
     if (!mongoose.isValidObjectId(providerId)) {
         return null;
@@ -22,9 +23,13 @@ const getEligibleProvider = async (providerId) => {
     return await Provider.findOne({
         _id: providerId,
         isBlocked: false,
-        adminAccessStatus: "allowed"
+        adminAccessStatus: "allowed",
+        verificationStatus: "approved",
+        documentStatus: "approved",
+        isVerified: true
     }).select("_id");
 };
+
 
 
 // VALIDATE SERVICE TEXT FIELDS

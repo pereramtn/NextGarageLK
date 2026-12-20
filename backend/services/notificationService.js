@@ -16,7 +16,15 @@ const ALLOWED_NOTIFICATION_TYPES = [
     "price_disputed",
     "wallet_topup",
     "general",
-    "booking_cancelled"
+    "booking_cancelled",
+    "commission_invoice",
+    "commission_payment_reminder",
+    "commission_account_suspended",
+    "commission_payment_approved",
+    "commission_payment_rejected",
+    "commission_reminder",
+    "commission_overdue",
+    "commission_payment"
 ];
 
 

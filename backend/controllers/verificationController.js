@@ -490,14 +490,7 @@ exports.uploadDocuments = async (req, res) => {
             });
         }
 
-        if (!provider.isPhoneVerified) {
-            cleanupUploadedFiles(files);
-
-            return res.status(403).json({
-                success: false,
-                message: "Verify your phone number first."
-            });
-        }
+        
 
         if (
             provider.documentStatus === "approved" ||
