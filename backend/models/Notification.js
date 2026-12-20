@@ -50,6 +50,11 @@ const notificationSchema = new mongoose.Schema(
                 "price_confirmed",
                 "price_disputed",
                 "wallet_topup",
+                "commission_invoice",
+                "commission_payment_reminder",
+                "commission_payment_approved",
+                "commission_payment_rejected",
+                "commission_account_suspended",
                 "general"
             ],
             default: "general"

@@ -10,19 +10,26 @@ const {
 } = require("../controllers/providerController");
 
 const {
+    getMyCommissionInvoices,
+    getMyCommissionInvoiceDetails,
+    submitCommissionPayment
+} = require("../controllers/providerCommissionController");
+
+const {
     protect,
     authorizeRoles
 } = require("../middleware/authMiddleware");
 
 const upload = require("../middleware/uploadMiddleware");
+const { paymentProofUpload } = require("../middleware/uploadMiddleware");
 
 // All routes are accessible only to logged-in providers
 router.use(protect, authorizeRoles("provider"));
 
-// Get own provider status
+// PROVIDER STATUS
 router.get("/status", getProviderStatus);
 
-// Submit business details and verification documents
+// BUSINESS DETAILS AND DOCUMENTS
 router.post(
     "/business-details",
     upload.fields([
@@ -34,7 +41,22 @@ router.post(
     submitBusinessDetails
 );
 
-// Change provider availability
+// PROVIDER AVAILABILITY
 router.patch("/availability", updateAvailability);
+
+// COMMISSION INVOICES
+router.get("/commission/invoices", getMyCommissionInvoices);
+
+router.get(
+    "/commission/invoices/:invoiceId",
+    getMyCommissionInvoiceDetails
+);
+
+// SUBMIT COMMISSION PAYMENT PROOF
+router.post(
+    "/commission/invoices/:invoiceId/payment",
+    paymentProofUpload.single("paymentProof"),
+    submitCommissionPayment
+);
 
 module.exports = router;

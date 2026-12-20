@@ -19,7 +19,11 @@ const {
     getProviderDetails,
     blockProvider,
     unblockProvider,
-    viewProviderDocument
+    viewProviderDocument,
+    getAllCustomers,
+    getCustomerDetails,
+    blockCustomer,
+    unblockCustomer
 } = require("../controllers/adminController");
 
 // Wallet Controllers
@@ -35,12 +39,20 @@ const {
     updateWalletSettings
 } = require("../controllers/adminWalletSettingsController");
 
-// Commission Controllers
+// Commission Report Controllers
 const {
     getCommissionSummary,
     getMonthlyCommissionReport,
     getProviderCommissionReport
 } = require("../controllers/adminCommissionController");
+
+// Commission Payment Verification Controllers
+const {
+    getPendingCommissionPayments,
+    getAdminCommissionInvoices,
+    approveCommissionPayment,
+    rejectCommissionPayment
+} = require("../controllers/adminCommissionPaymentController");
 
 // Review Controllers
 const {
@@ -56,147 +68,131 @@ const {
     getProviderReportStatistics
 } = require("../controllers/adminProviderReportController");
 
-// ADMIN AUTHENTICATION
-// All routes below require Admin authentication.
-router.use(protect, authorizeRoles("admin"));
+// Admin Booking Controllers
+const {
+    getAllBookings,
+    getAdminBookingDetails,
+    getAdminBookingStatistics
+} = require("../controllers/adminBookingController");
 
+// ========================================
+// ADMIN BOOKING MANAGEMENT
+// ========================================
+
+router.get("/bookings/statistics", getAdminBookingStatistics);
+router.get("/bookings", getAllBookings);
+router.get("/bookings/:id", getAdminBookingDetails);
+
+// ========================================
+// ADMIN AUTHENTICATION
+// ========================================
+
+router.use(protect, authorizeRoles("admin"));
 
 // ========================================
 // ADMIN PROVIDER MANAGEMENT
 // ========================================
 
-// Pending providers
 router.get("/providers/pending", getPendingProviders);
-
-// All providers
 router.get("/providers", getAllProviders);
 
-// Provider report statistics
 router.get(
     "/provider-reports/statistics",
     getProviderReportStatistics
 );
 
-// Secure provider document preview
 router.get(
-    "/providers/:id/documents/:documentType/:index?",
+    "/providers/:id/documents/:documentType",
     viewProviderDocument
 );
 
-// Provider details
+router.get(
+    "/providers/:id/documents/:documentType/:index",
+    viewProviderDocument
+);
+
 router.get("/providers/:id", getProviderDetails);
 
-// Approve provider
-router.patch(
-    "/providers/:id/approve",
-    approveProvider
-);
+router.patch("/providers/:id/approve", approveProvider);
+router.patch("/providers/:id/reject", rejectProvider);
+router.patch("/providers/:id/suspend", suspendProvider);
+router.patch("/providers/:id/restore", restoreProvider);
+router.patch("/providers/:id/block", blockProvider);
+router.patch("/providers/:id/unblock", unblockProvider);
 
-// Reject provider
-router.patch(
-    "/providers/:id/reject",
-    rejectProvider
-);
+// ========================================
+// ADMIN CUSTOMER MANAGEMENT
+// ========================================
 
-// Suspend provider
-router.patch(
-    "/providers/:id/suspend",
-    suspendProvider
-);
-
-// Restore provider
-router.patch(
-    "/providers/:id/restore",
-    restoreProvider
-);
-
-// Block provider
-router.patch(
-    "/providers/:id/block",
-    blockProvider
-);
-
-// Unblock provider
-router.patch(
-    "/providers/:id/unblock",
-    unblockProvider
-);
-
+router.get("/customers", getAllCustomers);
+router.get("/customers/:id", getCustomerDetails);
+router.patch("/customers/:id/block", blockCustomer);
+router.patch("/customers/:id/unblock", unblockCustomer);
 
 // ========================================
 // ADMIN REVIEW MANAGEMENT
 // ========================================
 
 router.get("/reviews", getAllReviews);
-
 router.patch("/reviews/:id/hide", hideReview);
-
 router.patch("/reviews/:id/restore", restoreReview);
-
 
 // ========================================
 // ADMIN PROVIDER REPORT MANAGEMENT
 // ========================================
 
-router.get(
-    "/provider-reports",
-    getAllProviderReports
-);
+router.get("/provider-reports", getAllProviderReports);
 
 router.patch(
     "/provider-reports/:id/status",
     updateProviderReportStatus
 );
 
-
 // ========================================
 // ADMIN WALLET MANAGEMENT
 // ========================================
 
-router.get(
-    "/wallet/settings",
-    getWalletSettings
-);
+router.get("/wallet/settings", getWalletSettings);
+router.patch("/wallet/settings", updateWalletSettings);
 
-router.patch(
-    "/wallet/settings",
-    updateWalletSettings
-);
-
-router.get(
-    "/wallet/top-ups",
-    getPendingTopUps
-);
-
-router.patch(
-    "/wallet/top-ups/:id/approve",
-    approveTopUp
-);
-
-router.patch(
-    "/wallet/top-ups/:id/reject",
-    rejectTopUp
-);
-
+router.get("/wallet/top-ups", getPendingTopUps);
+router.patch("/wallet/top-ups/:id/approve", approveTopUp);
+router.patch("/wallet/top-ups/:id/reject", rejectTopUp);
 
 // ========================================
 // ADMIN COMMISSION REPORTS
 // ========================================
 
+router.get("/commission/summary", getCommissionSummary);
+router.get("/commission/monthly", getMonthlyCommissionReport);
+router.get("/commission/providers", getProviderCommissionReport);
+
+// ========================================
+// ADMIN COMMISSION PAYMENT VERIFICATION
+// ========================================
+
+// View pending provider payment proofs
 router.get(
-    "/commission/summary",
-    getCommissionSummary
+    "/commission/payments/pending",
+    getPendingCommissionPayments
 );
 
+// View all commission invoices with optional filters
 router.get(
-    "/commission/monthly",
-    getMonthlyCommissionReport
+    "/commission/invoices",
+    getAdminCommissionInvoices
 );
 
-router.get(
-    "/commission/providers",
-    getProviderCommissionReport
+// Approve provider commission payment
+router.patch(
+    "/commission/payments/:paymentId/approve",
+    approveCommissionPayment
 );
 
+// Reject provider commission payment
+router.patch(
+    "/commission/payments/:paymentId/reject",
+    rejectCommissionPayment
+);
 
 module.exports = router;

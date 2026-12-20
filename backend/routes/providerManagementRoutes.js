@@ -2,6 +2,8 @@
 const express = require("express");
 const router = express.Router();
 
+
+
 // Authentication middleware
 const {
     protect,
@@ -93,10 +95,7 @@ router.get(
     getProviderAvailability
 );
 
-router.patch(
-    "/availability",
-    updateProviderAvailability
-);
+
 
 
 // SERVICE MANAGEMENT
@@ -125,10 +124,6 @@ router.delete(
     deleteService
 );
 
-router.get(
-    "/providers/:id/documents/:documentType/:index?",
-    viewProviderDocument
-);
 
 
 module.exports = router;

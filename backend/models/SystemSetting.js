@@ -3,7 +3,6 @@ const mongoose = require("mongoose");
 
 const systemSettingSchema = new mongoose.Schema(
     {
-        // Only one global settings document
         settingKey: {
             type: String,
             default: "global",
@@ -19,21 +18,41 @@ const systemSettingSchema = new mongoose.Schema(
             max: 100
         },
 
-        // Minimum wallet balance required to stay active
+        // Minimum wallet balance
         minimumWalletBalance: {
             type: Number,
             default: 1000,
             min: 0
         },
 
-        // Number of valid reports required for automatic suspension
+        // Weekly commission billing
+        commissionBillingCycle: {
+            type: String,
+            enum: ["weekly"],
+            default: "weekly"
+        },
+
+        // Provider must pay within 3 days
+        commissionPaymentDeadlineDays: {
+            type: Number,
+            default: 3,
+            min: 1,
+            max: 30
+        },
+
+        // Automatic temporary suspension
+        autoSuspendForOverdueCommission: {
+            type: Boolean,
+            default: true
+        },
+
+        // Provider report threshold
         providerReportThreshold: {
             type: Number,
             default: 3,
             min: 1
         },
 
-        // Admin who last updated these settings
         updatedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",

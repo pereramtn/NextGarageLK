@@ -37,7 +37,7 @@ const providerSchema = new mongoose.Schema(
             default: "provider"
         },
 
-        // Business details - submitted after registration
+        // Business details
         businessName: {
             type: String,
             trim: true,
@@ -105,7 +105,12 @@ const providerSchema = new mongoose.Schema(
 
         documentStatus: {
             type: String,
-            enum: ["not_submitted", "submitted", "approved", "rejected"],
+            enum: [
+                "not_submitted",
+                "submitted",
+                "approved",
+                "rejected"
+            ],
             default: "not_submitted"
         },
 
@@ -175,6 +180,22 @@ const providerSchema = new mongoose.Schema(
             default: false
         },
 
+        // Commission overdue automatic suspension
+        commissionSuspended: {
+            type: Boolean,
+            default: false
+        },
+
+        commissionSuspendedAt: {
+            type: Date,
+            default: null
+        },
+
+        commissionSuspensionReason: {
+            type: String,
+            default: ""
+        },
+
         approvedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
@@ -233,6 +254,15 @@ const providerSchema = new mongoose.Schema(
 );
 
 // Geospatial index
-providerSchema.index({ location: "2dsphere" });
+providerSchema.index({
+    location: "2dsphere"
+});
+
+// Provider access and commission suspension lookup
+providerSchema.index({
+    adminAccessStatus: 1,
+    isBlocked: 1,
+    commissionSuspended: 1
+});
 
 module.exports = mongoose.model("Provider", providerSchema);
