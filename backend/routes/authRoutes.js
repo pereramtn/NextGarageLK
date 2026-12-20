@@ -4,6 +4,7 @@ const express = require("express");
 const router = express.Router();
 
 const {
+    registerCustomer,
     registerProvider,
     login,
     getMyProfile
@@ -18,21 +19,32 @@ const {
     authLimiter
 } = require("../middleware/rateLimitMiddleware");
 
-// Public routes
+// Customer registration
+router.post(
+    "/customer/register",
+    authLimiter,
+    registerCustomer
+);
 
 // Provider registration
-router.post("/register", authLimiter, registerProvider);
+router.post(
+    "/register",
+    authLimiter,
+    registerProvider
+);
 
-// Login - Admin and Provider
-router.post("/login", authLimiter, login);
+// Admin / Customer / Provider login
+router.post(
+    "/login",
+    authLimiter,
+    login
+);
 
-// Protected routes
-
-// Get logged-in user's profile
+// Get logged-in account profile
 router.get(
     "/profile",
     protect,
-    authorizeRoles("provider", "admin"),
+    authorizeRoles("customer", "provider", "admin"),
     getMyProfile
 );
 

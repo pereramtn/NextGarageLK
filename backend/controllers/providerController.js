@@ -2,6 +2,215 @@
 const Provider = require("../models/Provider");
 
 // =====================================
+// SUBMIT BUSINESS DETAILS
+// =====================================
+
+exports.submitBusinessDetails = async (req, res) => {
+    try {
+        const {
+            businessName,
+            businessAddress,
+            businessDescription,
+            longitude,
+            latitude,
+            vehicleTypes
+        } = req.body;
+
+        const provider = await Provider.findById(req.user.id);
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        if (provider.isBlocked) {
+            return res.status(403).json({
+                success: false,
+                message: "Your account has been blocked by admin."
+            });
+        }
+
+        if (provider.adminAccessStatus === "suspended") {
+            return res.status(403).json({
+                success: false,
+                message: "Your account has been suspended by admin."
+            });
+        }
+
+        if (provider.verificationStatus === "approved") {
+            return res.status(403).json({
+                success: false,
+                message: "Your business details are already approved."
+            });
+        }
+
+        if (provider.businessDetailsStatus === "submitted") {
+            return res.status(409).json({
+                success: false,
+                message: "Your business details are already submitted."
+            });
+        }
+
+        // Validate business information
+        if (
+            typeof businessName !== "string" ||
+            !businessName.trim() ||
+            businessName.trim().length > 150
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid business name."
+            });
+        }
+
+        if (
+            typeof businessAddress !== "string" ||
+            !businessAddress.trim() ||
+            businessAddress.trim().length > 250
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid business address."
+            });
+        }
+
+        // Validate GPS coordinates
+        const lng = Number(longitude);
+        const lat = Number(latitude);
+
+        if (
+            longitude === undefined ||
+            latitude === undefined ||
+            !Number.isFinite(lng) ||
+            !Number.isFinite(lat) ||
+            lng < -180 ||
+            lng > 180 ||
+            lat < -90 ||
+            lat > 90
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide valid GPS coordinates."
+            });
+        }
+
+        // Validate uploaded files
+        const files = req.files || {};
+
+        const nicFront = files.nicFront?.[0];
+        const nicBack = files.nicBack?.[0];
+        const businessDocument = files.businessDocument?.[0];
+        const garageImages = files.garageImages || [];
+
+        if (
+            !nicFront ||
+            !nicBack ||
+            !businessDocument ||
+            garageImages.length === 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please upload NIC front, NIC back, business registration document and at least one garage photo."
+            });
+        }
+
+        const fileUrl = (file) => `/uploads/${file.filename}`;
+
+        // Update business details
+        provider.businessName = businessName.trim();
+        provider.businessAddress = businessAddress.trim();
+
+        provider.businessDescription =
+            typeof businessDescription === "string"
+                ? businessDescription.trim().slice(0, 1000)
+                : "";
+
+        // Save GPS location
+        provider.location = {
+            type: "Point",
+            coordinates: [lng, lat]
+        };
+
+        // Optional vehicle types
+        if (vehicleTypes !== undefined) {
+            let parsedVehicleTypes = vehicleTypes;
+
+            if (typeof vehicleTypes === "string") {
+                try {
+                    parsedVehicleTypes = JSON.parse(vehicleTypes);
+                } catch {
+                    parsedVehicleTypes = vehicleTypes
+                        .split(",")
+                        .map((item) => item.trim())
+                        .filter(Boolean);
+                }
+            }
+
+            if (!Array.isArray(parsedVehicleTypes)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Vehicle types must be a valid list."
+                });
+            }
+
+            provider.vehicleTypes = parsedVehicleTypes
+                .filter((item) => typeof item === "string")
+                .map((item) => item.trim())
+                .filter(Boolean);
+        }
+
+        // Save uploaded documents
+        provider.documents = {
+            nicFront: fileUrl(nicFront),
+            nicBack: fileUrl(nicBack),
+            businessDocument: fileUrl(businessDocument),
+            garagePhoto: fileUrl(garageImages[0])
+        };
+
+        // Save all garage photos
+        provider.garageImages = garageImages.map(fileUrl);
+
+        // Update submission and verification status
+        provider.businessDetailsStatus = "submitted";
+        provider.documentStatus = "submitted";
+        provider.verificationStatus = "pending";
+
+        provider.isVerified = false;
+        provider.isActive = false;
+        provider.rejectionReason = "";
+
+        await provider.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Business details submitted successfully. Waiting for admin verification.",
+
+            provider: {
+                id: provider._id,
+                name: provider.name,
+                businessName: provider.businessName,
+                businessDetailsStatus: provider.businessDetailsStatus,
+                documentStatus: provider.documentStatus,
+                verificationStatus: provider.verificationStatus,
+                isVerified: provider.isVerified,
+                isActive: provider.isActive
+            }
+        });
+
+    } catch (error) {
+        console.error("Submit business details error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to submit business details."
+        });
+    }
+};
+
+
+// =====================================
 // CHANGE PROVIDER AVAILABILITY
 // =====================================
 
@@ -25,7 +234,6 @@ exports.updateAvailability = async (req, res) => {
             });
         }
 
-        // Permanent block check
         if (provider.isBlocked) {
             return res.status(403).json({
                 success: false,
@@ -33,7 +241,6 @@ exports.updateAvailability = async (req, res) => {
             });
         }
 
-        // Admin suspension check
         if (provider.adminAccessStatus === "suspended") {
             return res.status(403).json({
                 success: false,
@@ -42,7 +249,6 @@ exports.updateAvailability = async (req, res) => {
             });
         }
 
-        // Verification check
         if (
             isActive &&
             (
@@ -58,23 +264,21 @@ exports.updateAvailability = async (req, res) => {
             });
         }
 
-        // Update availability
         provider.isActive = isActive;
 
         await provider.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: isActive
                 ? "You are now ACTIVE and ready to receive bookings."
                 : "You are now INACTIVE and will not receive new bookings.",
-
             isActive: provider.isActive,
             adminAccessStatus: provider.adminAccessStatus
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: error.message
         });
@@ -90,7 +294,7 @@ exports.getProviderStatus = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
             .select(
-                "name businessName isActive adminAccessStatus isBlocked isVerified verificationStatus documentStatus suspensionReason"
+                "name businessName businessDetailsStatus isActive adminAccessStatus isBlocked isVerified verificationStatus documentStatus suspensionReason rejectionReason"
             );
 
         if (!provider) {
@@ -100,7 +304,7 @@ exports.getProviderStatus = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             provider
         });

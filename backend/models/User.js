@@ -9,6 +9,18 @@ const userSchema = new mongoose.Schema(
             trim: true
         },
 
+        // Admin username
+        username: {
+            type: String,
+            trim: true,
+            sparse: true,
+            unique: true,
+            maxlength: 50,
+            required: function () {
+                return this.role === "admin";
+            }
+        },
+
         phone: {
             type: String,
             required: true,

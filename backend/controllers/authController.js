@@ -6,8 +6,10 @@ const Provider = require("../models/Provider");
 
 const generateToken = require("../utils/generateToken");
 
-
+// =====================================
 // PASSWORD VALIDATION
+// =====================================
+
 const validatePassword = (password) => {
     if (typeof password !== "string") {
         return "Password must be a string.";
@@ -24,33 +26,26 @@ const validatePassword = (password) => {
     return null;
 };
 
-
+// =====================================
 // PHONE VALIDATION
-const validatePhone = (phone) => {
-    if (
-        typeof phone !== "string" ||
-        !phone.trim() ||
-        phone.trim().length > 20 ||
-        !/^[0-9+\-\s()]{7,20}$/.test(phone.trim())
-    ) {
-        return false;
-    }
+// =====================================
 
-    return true;
+const validatePhone = (phone) => {
+    return (
+        typeof phone === "string" &&
+        phone.trim().length <= 20 &&
+        /^[0-9+\-\s()]{7,20}$/.test(phone.trim())
+    );
 };
 
+// =====================================
+// EMAIL VALIDATION (REQUIRED)
+// =====================================
 
-// EMAIL VALIDATION
 const validateEmail = (email) => {
-    if (email === undefined || email === null || email === "") {
-        return {
-            valid: true,
-            value: undefined
-        };
-    }
-
     if (
         typeof email !== "string" ||
+        !email.trim() ||
         email.trim().length > 254
     ) {
         return {
@@ -60,9 +55,7 @@ const validateEmail = (email) => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    if (
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
-    ) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
         return {
             valid: false
         };
@@ -74,71 +67,45 @@ const validateEmail = (email) => {
     };
 };
 
+// =====================================
+// CHECK DUPLICATE PHONE / EMAIL
+// =====================================
 
-// PROVIDER REGISTRATION
-exports.registerProvider = async (req, res) => {
+const isAccountAlreadyRegistered = async (phone, email) => {
+    const conditions = [{ phone }];
+
+    if (email) {
+        conditions.push({ email });
+    }
+
+    const [existingUser, existingProvider] = await Promise.all([
+        User.findOne({ $or: conditions }).select("_id"),
+        Provider.findOne({ $or: conditions }).select("_id")
+    ]);
+
+    return Boolean(existingUser || existingProvider);
+};
+
+// =====================================
+// CUSTOMER REGISTRATION
+// =====================================
+
+exports.registerCustomer = async (req, res) => {
     try {
-        const {
-            name,
-            phone,
-            email,
-            password,
-            businessName,
-            businessAddress,
-            longitude,
-            latitude
-        } = req.body;
+        const { name, phone, email, password } = req.body;
 
-        // Required field validation
         if (
             typeof name !== "string" ||
-            typeof businessName !== "string" ||
-            typeof businessAddress !== "string" ||
             !name.trim() ||
-            !businessName.trim() ||
-            !businessAddress.trim() ||
-            longitude === undefined ||
-            latitude === undefined
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide all required fields."
-            });
-        }
-
-        // Password validation
-        const passwordError = validatePassword(password);
-
-        if (passwordError) {
-            return res.status(400).json({
-                success: false,
-                message: passwordError
-            });
-        }
-
-        // Phone validation
-        if (!validatePhone(phone)) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide a valid phone number."
-            });
-        }
-
-        const normalizedPhone = phone.trim();
-
-        // Field length validation
-        if (
             name.trim().length > 100 ||
-            businessName.trim().length > 150 ||
-            businessAddress.trim().length > 250
+            !validatePhone(phone)
         ) {
             return res.status(400).json({
                 success: false,
-                message: "One or more fields exceed the allowed length."
+                message: "Please provide a valid name and phone number."
             });
         }
 
-        // Email validation
         const emailValidation = validateEmail(email);
 
         if (!emailValidation.valid) {
@@ -148,99 +115,165 @@ exports.registerProvider = async (req, res) => {
             });
         }
 
+        const passwordError = validatePassword(password);
+
+        if (passwordError) {
+            return res.status(400).json({
+                success: false,
+                message: passwordError
+            });
+        }
+
+        const normalizedPhone = phone.trim();
         const normalizedEmail = emailValidation.value;
 
-        // Coordinate type validation
-        if (
-            !["string", "number"].includes(typeof longitude) ||
-            !["string", "number"].includes(typeof latitude) ||
-            String(longitude).trim() === "" ||
-            String(latitude).trim() === ""
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid location coordinates."
-            });
-        }
+        const alreadyRegistered = await isAccountAlreadyRegistered(
+            normalizedPhone,
+            normalizedEmail
+        );
 
-        const lng = Number(longitude);
-        const lat = Number(latitude);
-
-        if (
-            !Number.isFinite(lng) ||
-            !Number.isFinite(lat) ||
-            lng < -180 ||
-            lng > 180 ||
-            lat < -90 ||
-            lat > 90
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid location coordinates."
-            });
-        }
-
-        // Check existing provider account
-        const existingProvider = await Provider.findOne({
-            $or: [
-                { phone: normalizedPhone },
-                ...(normalizedEmail
-                    ? [{ email: normalizedEmail }]
-                    : [])
-            ]
-        }).select("_id");
-
-        // Check existing user/admin account
-        const existingUser = await User.findOne({
-            $or: [
-                { phone: normalizedPhone },
-                ...(normalizedEmail
-                    ? [{ email: normalizedEmail }]
-                    : [])
-            ]
-        }).select("_id");
-
-        if (existingProvider || existingUser) {
+        if (alreadyRegistered) {
             return res.status(409).json({
                 success: false,
                 message: "Phone number or email already registered."
             });
         }
 
-        // Hash password
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        // Create provider
+        const customer = await User.create({
+            name: name.trim(),
+            phone: normalizedPhone,
+            email: normalizedEmail,
+            password: hashedPassword,
+            role: "customer",
+            isPhoneVerified: false,
+            isBlocked: false
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Customer registration successful. Please log in.",
+            account: {
+                id: customer._id,
+                name: customer.name,
+                phone: customer.phone,
+                email: customer.email,
+                role: customer.role,
+                isPhoneVerified: customer.isPhoneVerified
+            }
+        });
+
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Phone number or email already registered."
+            });
+        }
+
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid registration information."
+            });
+        }
+
+        console.error("Customer registration error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Customer registration failed due to a server error."
+        });
+    }
+};
+
+// =====================================
+// PROVIDER REGISTRATION
+// BASIC ACCOUNT ONLY
+// =====================================
+
+exports.registerProvider = async (req, res) => {
+    try {
+        const { name, phone, email, password } = req.body;
+
+        if (
+            typeof name !== "string" ||
+            !name.trim() ||
+            name.trim().length > 100 ||
+            !validatePhone(phone)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid name and phone number."
+            });
+        }
+
+        const emailValidation = validateEmail(email);
+
+        if (!emailValidation.valid) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid email address."
+            });
+        }
+
+        const passwordError = validatePassword(password);
+
+        if (passwordError) {
+            return res.status(400).json({
+                success: false,
+                message: passwordError
+            });
+        }
+
+        const normalizedPhone = phone.trim();
+        const normalizedEmail = emailValidation.value;
+
+        const alreadyRegistered = await isAccountAlreadyRegistered(
+            normalizedPhone,
+            normalizedEmail
+        );
+
+        if (alreadyRegistered) {
+            return res.status(409).json({
+                success: false,
+                message: "Phone number or email already registered."
+            });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 12);
+
         const provider = await Provider.create({
             name: name.trim(),
             phone: normalizedPhone,
             email: normalizedEmail,
             password: hashedPassword,
 
-            businessName: businessName.trim(),
-            businessAddress: businessAddress.trim(),
-
-            location: {
-                type: "Point",
-                coordinates: [lng, lat]
-            },
+            // Business details will be submitted later
+            businessDetailsStatus: "incomplete",
 
             verificationStatus: "pending",
+            documentStatus: "not_submitted",
             isPhoneVerified: false,
             isActive: false,
-            isVerified: false
+            isVerified: false,
+            isBlocked: false
         });
 
         return res.status(201).json({
             success: true,
-            message: "Registration successful. Awaiting verification and admin approval.",
+            message: "Provider registration successful. Please log in and complete your business details.",
 
             provider: {
                 id: provider._id,
                 name: provider.name,
                 phone: provider.phone,
-                businessName: provider.businessName,
+                email: provider.email,
+                role: provider.role,
+                businessDetailsStatus: provider.businessDetailsStatus,
                 verificationStatus: provider.verificationStatus,
+                documentStatus: provider.documentStatus,
                 isActive: provider.isActive
             }
         });
@@ -264,27 +297,21 @@ exports.registerProvider = async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: "Registration failed due to a server error."
+            message: "Provider registration failed due to a server error."
         });
     }
 };
 
+// =====================================
+// LOGIN - ADMIN / PROVIDER / CUSTOMER
+// ADMIN: USERNAME + PASSWORD
+// CUSTOMER / PROVIDER: PHONE + PASSWORD
+// =====================================
 
-
-// LOGIN - ADMIN / PROVIDER
 exports.login = async (req, res) => {
     try {
-        const { phone, password } = req.body;
+        const { username, phone, password } = req.body;
 
-        // Validate phone
-        if (!validatePhone(phone)) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide a valid phone number."
-            });
-        }
-
-        // Validate password
         const passwordError = validatePassword(password);
 
         if (passwordError) {
@@ -294,34 +321,68 @@ exports.login = async (req, res) => {
             });
         }
 
-        const normalizedPhone = phone.trim();
+        let account = null;
+        let role = null;
 
-        // Find admin account first
-        let account = await User.findOne({
-            phone: normalizedPhone,
-            role: "admin"
-        }).select("+password");
+        // ADMIN LOGIN
+        if (typeof username === "string" && username.trim()) {
+            const normalizedUsername = username.trim();
 
-        let role = "admin";
+            if (
+                normalizedUsername.length > 50 ||
+                !/^[a-zA-Z0-9_.-]+$/.test(normalizedUsername)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Please provide a valid admin username."
+                });
+            }
 
-        // If not an admin, check provider account
-        if (!account) {
-            account = await Provider.findOne({
-                phone: normalizedPhone
+            account = await User.findOne({
+                username: normalizedUsername,
+                role: "admin"
             }).select("+password");
 
-            role = "provider";
+            role = account ? "admin" : null;
+
+        } else {
+            // CUSTOMER / PROVIDER LOGIN
+            if (!validatePhone(phone)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Please provide a valid phone number."
+                });
+            }
+
+            const normalizedPhone = phone.trim();
+
+            account = await User.findOne({
+                phone: normalizedPhone,
+                role: "customer"
+            }).select("+password");
+
+            if (account) {
+                role = "customer";
+            }
+
+            if (!account) {
+                account = await Provider.findOne({
+                    phone: normalizedPhone
+                }).select("+password");
+
+                if (account) {
+                    role = "provider";
+                }
+            }
         }
 
-        // Account not found
         if (!account) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid phone number or password."
+                message: "Invalid login credentials."
             });
         }
 
-        // Check blocked account
         if (account.isBlocked) {
             return res.status(403).json({
                 success: false,
@@ -329,33 +390,43 @@ exports.login = async (req, res) => {
             });
         }
 
-        // Verify password
         if (
             typeof account.password !== "string" ||
             !(await bcrypt.compare(password, account.password))
         ) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid phone number or password."
+                message: "Invalid login credentials."
             });
         }
 
-        // Generate JWT
-        const token = generateToken(
-            account._id.toString(),
-            role
-        );
+        // Customer token uses phone because customerProtect
+        // expects decoded.id to contain the customer phone number.
+        const tokenId = role === "customer"
+            ? account.phone
+            : account._id.toString();
+
+        const token = generateToken(tokenId, role);
 
         return res.status(200).json({
             success: true,
             message: "Login successful.",
             token,
+
             account: {
                 id: account._id,
                 name: account.name,
                 phone: account.phone,
+                email: account.email,
                 role,
+
+                ...(role === "customer" && {
+                    isPhoneVerified: account.isPhoneVerified
+                }),
+
                 ...(role === "provider" && {
+                    businessName: account.businessName,
+                    businessDetailsStatus: account.businessDetailsStatus,
                     verificationStatus: account.verificationStatus,
                     documentStatus: account.documentStatus,
                     isPhoneVerified: account.isPhoneVerified,
@@ -376,8 +447,10 @@ exports.login = async (req, res) => {
     }
 };
 
-
+// =====================================
 // GET MY PROFILE
+// =====================================
+
 exports.getMyProfile = async (req, res) => {
     try {
         if (!["admin", "user", "customer", "provider"].includes(req.user.role)) {
@@ -387,14 +460,19 @@ exports.getMyProfile = async (req, res) => {
             });
         }
 
-        const Model = req.user.role === "provider"
-            ? Provider
-            : User;
+        const isProvider = req.user.role === "provider";
+        const isCustomer = req.user.role === "customer";
 
-        const account = await Model.findById(req.user.id)
-            .select(
-                "-password -documents -walletBalance -totalCommissionPaid -totalWalletTopUps"
-            );
+        const Model = isProvider ? Provider : User;
+
+        // Customer JWT ID contains phone number, not MongoDB _id
+        const accountQuery = isCustomer
+            ? Model.findOne({ phone: req.user.id })
+            : Model.findById(req.user.id);
+
+        const account = await accountQuery.select(
+            "-password -documents -walletBalance -totalCommissionPaid -totalWalletTopUps"
+        );
 
         if (!account) {
             return res.status(404).json({

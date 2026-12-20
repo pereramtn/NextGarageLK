@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 
 const providerSchema = new mongoose.Schema(
     {
-        // Basic provider details
+        // Basic provider account details
         name: {
             type: String,
             required: true,
@@ -18,12 +18,12 @@ const providerSchema = new mongoose.Schema(
         },
 
         email: {
-    type: String,
-    lowercase: true,
-    trim: true,
-    sparse: true,
-    unique: true
-},
+            type: String,
+            lowercase: true,
+            trim: true,
+            sparse: true,
+            unique: true
+        },
 
         password: {
             type: String,
@@ -32,22 +32,22 @@ const providerSchema = new mongoose.Schema(
         },
 
         role: {
-    type: String,
-    enum: ["provider"],
-    default: "provider"
-},
+            type: String,
+            enum: ["provider"],
+            default: "provider"
+        },
 
-        // Garage / Business details
+        // Business details - submitted after registration
         businessName: {
             type: String,
-            required: true,
-            trim: true
+            trim: true,
+            default: ""
         },
 
         businessAddress: {
             type: String,
-            required: true,
-            trim: true
+            trim: true,
+            default: ""
         },
 
         businessDescription: {
@@ -55,6 +55,12 @@ const providerSchema = new mongoose.Schema(
             trim: true,
             maxlength: 1000,
             default: ""
+        },
+
+        businessDetailsStatus: {
+            type: String,
+            enum: ["incomplete", "submitted"],
+            default: "incomplete"
         },
 
         profileImage: {
@@ -67,7 +73,7 @@ const providerSchema = new mongoose.Schema(
             default: []
         },
 
-        // Provider location (GeoJSON)
+        // GPS location
         location: {
             type: {
                 type: String,
@@ -76,11 +82,10 @@ const providerSchema = new mongoose.Schema(
             },
             coordinates: {
                 type: [Number],
-                required: true
+                default: undefined
             }
         },
 
-        // Supported vehicle types
         vehicleTypes: [
             {
                 type: String,
@@ -101,19 +106,12 @@ const providerSchema = new mongoose.Schema(
             default: "pending"
         },
 
-        // Document verification
         documentStatus: {
             type: String,
-            enum: [
-                "not_submitted",
-                "submitted",
-                "approved",
-                "rejected"
-            ],
+            enum: ["not_submitted", "submitted", "approved", "rejected"],
             default: "not_submitted"
         },
 
-        // Uploaded verification documents
         documents: {
             type: {
                 nicFront: {
@@ -142,30 +140,23 @@ const providerSchema = new mongoose.Schema(
             default: ""
         },
 
-        // Overall verification status
         isVerified: {
             type: Boolean,
             default: false
         },
 
-        // Provider-controlled availability
-        // true = Available for customer bookings
-        // false = Not currently accepting bookings
         isActive: {
             type: Boolean,
             default: false
         },
 
-        // Admin-controlled access permission
-        // allowed = Provider can use the system
-        // suspended = Temporarily suspended by admin
+        // Admin access control
         adminAccessStatus: {
             type: String,
             enum: ["allowed", "suspended"],
             default: "allowed"
         },
 
-        // Temporary suspension details
         suspensionReason: {
             type: String,
             default: ""
@@ -182,13 +173,11 @@ const providerSchema = new mongoose.Schema(
             default: null
         },
 
-        // Permanent blocking by admin
         isBlocked: {
             type: Boolean,
             default: false
         },
 
-        // Admin approval details
         approvedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
@@ -200,7 +189,7 @@ const providerSchema = new mongoose.Schema(
             default: null
         },
 
-        // Provider rating summary
+        // Reviews
         averageRating: {
             type: Number,
             default: 0,
@@ -213,21 +202,20 @@ const providerSchema = new mongoose.Schema(
             default: 0,
             min: 0
         },
-        // Customer report summary
+
         totalReports: {
             type: Number,
             default: 0,
             min: 0
         },
 
-        // Provider wallet
+        // Wallet
         walletBalance: {
             type: Number,
             default: 0,
             select: false
         },
 
-        // Total commission deducted from provider wallet
         totalCommissionPaid: {
             type: Number,
             default: 0,
@@ -235,24 +223,19 @@ const providerSchema = new mongoose.Schema(
             select: false
         },
 
-        // Total verified wallet top-ups
         totalWalletTopUps: {
             type: Number,
             default: 0,
             min: 0,
             select: false
-        },
+        }
     },
-
-
     {
         timestamps: true
     }
 );
 
-// Geospatial index for finding nearby providers
-providerSchema.index({
-    location: "2dsphere"
-});
+// Geospatial index
+providerSchema.index({ location: "2dsphere" });
 
 module.exports = mongoose.model("Provider", providerSchema);
