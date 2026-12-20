@@ -8,7 +8,7 @@ const {
     authorizeRoles
 } = require("../middleware/authMiddleware");
 
-// Controllers
+// Admin Controllers
 const {
     getPendingProviders,
     approveProvider,
@@ -18,32 +18,38 @@ const {
     getAllProviders,
     getProviderDetails,
     blockProvider,
-    unblockProvider
+    unblockProvider,
+    viewProviderDocument
 } = require("../controllers/adminController");
 
+// Wallet Controllers
 const {
     getPendingTopUps,
     approveTopUp,
     rejectTopUp
 } = require("../controllers/adminWalletController");
 
+// Wallet Settings Controllers
 const {
     getWalletSettings,
     updateWalletSettings
 } = require("../controllers/adminWalletSettingsController");
 
+// Commission Controllers
 const {
     getCommissionSummary,
     getMonthlyCommissionReport,
     getProviderCommissionReport
 } = require("../controllers/adminCommissionController");
 
+// Review Controllers
 const {
     getAllReviews,
     hideReview,
     restoreReview
 } = require("../controllers/adminReviewController");
 
+// Provider Report Controllers
 const {
     getAllProviderReports,
     updateProviderReportStatus,
@@ -51,38 +57,75 @@ const {
 } = require("../controllers/adminProviderReportController");
 
 // ADMIN AUTHENTICATION
-// ALL ROUTES REQUIRE ADMIN ACCESS
-
+// All routes below require Admin authentication.
 router.use(protect, authorizeRoles("admin"));
 
 
+// ========================================
 // ADMIN PROVIDER MANAGEMENT
+// ========================================
 
+// Pending providers
 router.get("/providers/pending", getPendingProviders);
 
+// All providers
 router.get("/providers", getAllProviders);
 
+// Provider report statistics
 router.get(
     "/provider-reports/statistics",
     getProviderReportStatistics
 );
 
+// Secure provider document preview
+router.get(
+    "/providers/:id/documents/:documentType/:index?",
+    viewProviderDocument
+);
+
+// Provider details
 router.get("/providers/:id", getProviderDetails);
 
-router.patch("/providers/:id/approve", approveProvider);
+// Approve provider
+router.patch(
+    "/providers/:id/approve",
+    approveProvider
+);
 
-router.patch("/providers/:id/reject", rejectProvider);
+// Reject provider
+router.patch(
+    "/providers/:id/reject",
+    rejectProvider
+);
 
-router.patch("/providers/:id/suspend", suspendProvider);
+// Suspend provider
+router.patch(
+    "/providers/:id/suspend",
+    suspendProvider
+);
 
-router.patch("/providers/:id/restore", restoreProvider);
+// Restore provider
+router.patch(
+    "/providers/:id/restore",
+    restoreProvider
+);
 
-router.patch("/providers/:id/block", blockProvider);
+// Block provider
+router.patch(
+    "/providers/:id/block",
+    blockProvider
+);
 
-router.patch("/providers/:id/unblock", unblockProvider);
+// Unblock provider
+router.patch(
+    "/providers/:id/unblock",
+    unblockProvider
+);
 
 
+// ========================================
 // ADMIN REVIEW MANAGEMENT
+// ========================================
 
 router.get("/reviews", getAllReviews);
 
@@ -90,9 +133,15 @@ router.patch("/reviews/:id/hide", hideReview);
 
 router.patch("/reviews/:id/restore", restoreReview);
 
-// ADMIN PROVIDER REPORT MANAGEMENT
 
-router.get("/provider-reports", getAllProviderReports);
+// ========================================
+// ADMIN PROVIDER REPORT MANAGEMENT
+// ========================================
+
+router.get(
+    "/provider-reports",
+    getAllProviderReports
+);
 
 router.patch(
     "/provider-reports/:id/status",
@@ -100,26 +149,54 @@ router.patch(
 );
 
 
+// ========================================
 // ADMIN WALLET MANAGEMENT
+// ========================================
 
-router.get("/wallet/settings", getWalletSettings);
+router.get(
+    "/wallet/settings",
+    getWalletSettings
+);
 
-router.patch("/wallet/settings", updateWalletSettings);
+router.patch(
+    "/wallet/settings",
+    updateWalletSettings
+);
 
-router.get("/wallet/top-ups", getPendingTopUps);
+router.get(
+    "/wallet/top-ups",
+    getPendingTopUps
+);
 
-router.patch("/wallet/top-ups/:id/approve", approveTopUp);
+router.patch(
+    "/wallet/top-ups/:id/approve",
+    approveTopUp
+);
 
-router.patch("/wallet/top-ups/:id/reject", rejectTopUp);
+router.patch(
+    "/wallet/top-ups/:id/reject",
+    rejectTopUp
+);
 
 
+// ========================================
 // ADMIN COMMISSION REPORTS
+// ========================================
 
-router.get("/commission/summary", getCommissionSummary);
+router.get(
+    "/commission/summary",
+    getCommissionSummary
+);
 
-router.get("/commission/monthly", getMonthlyCommissionReport);
+router.get(
+    "/commission/monthly",
+    getMonthlyCommissionReport
+);
 
-router.get("/commission/providers", getProviderCommissionReport);
+router.get(
+    "/commission/providers",
+    getProviderCommissionReport
+);
 
 
 module.exports = router;

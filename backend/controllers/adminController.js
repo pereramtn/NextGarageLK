@@ -1,19 +1,21 @@
 
 const Provider = require("../models/Provider");
 const mongoose = require("mongoose");
+const fs = require("fs");
+const path = require("path");
 
 // GET PENDING PROVIDERS
+
 
 exports.getPendingProviders = async (req, res) => {
     try {
         const providers = await Provider.find({
             verificationStatus: "pending",
             documentStatus: "submitted",
-            isPhoneVerified: true,
             isBlocked: false
         })
-        .select("-password +documents")
-        .sort({ createdAt: -1 });
+            .select("-password +documents")
+            .sort({ createdAt: -1 });
 
         res.status(200).json({
             success: true,
@@ -22,13 +24,13 @@ exports.getPendingProviders = async (req, res) => {
         });
 
     } catch (error) {
-    console.error("Get pending providers error:", error);
+        console.error("Get Pending Providers Error:", error);
 
-    res.status(500).json({
-        success: false,
-        message: "Unable to retrieve pending providers."
-    });
-}
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve pending providers."
+        });
+    }
 };
 
 
@@ -54,17 +56,18 @@ exports.approveProvider = async (req, res) => {
         }
 
         if (
-            !provider.isPhoneVerified ||
-            provider.documentStatus !== "submitted" ||
-            !provider.documents?.nicFront ||
-            !provider.documents?.nicBack ||
-            !provider.documents?.garagePhoto
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Phone verification and required documents must be completed."
-            });
-        }
+    provider.documentStatus !== "submitted" ||
+    !provider.documents?.nicFront ||
+    !provider.documents?.nicBack ||
+    !provider.documents?.businessDocument ||
+    !Array.isArray(provider.garageImages) ||
+    provider.garageImages.length < 1
+) {
+    return res.status(400).json({
+        success: false,
+        message: "NIC front, NIC back, business registration document and at least one garage photo are required."
+    });
+}
 
         provider.verificationStatus = "approved";
         provider.documentStatus = "approved";
@@ -520,6 +523,158 @@ exports.unblockProvider = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to unblock provider."
+        });
+    }
+};
+
+
+// SECURE ADMIN-ONLY PROVIDER DOCUMENT VIEWER
+
+exports.viewProviderDocument = async (req, res) => {
+    try {
+        const { id, documentType, index } = req.params;
+
+        if (!mongoose.isValidObjectId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid provider ID."
+            });
+        }
+
+        const allowedTypes = [
+            "nicFront",
+            "nicBack",
+            "businessDocument",
+            "garageImage"
+        ];
+
+        if (!allowedTypes.includes(documentType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid document type."
+            });
+        }
+
+        const provider = await Provider.findById(id)
+            .select("+documents");
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider not found."
+            });
+        }
+
+        let storedFile;
+
+        if (documentType === "garageImage") {
+            const imageIndex = Number(index);
+
+            if (
+                !Number.isInteger(imageIndex) ||
+                imageIndex < 0 ||
+                imageIndex >= provider.garageImages.length
+            ) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Garage image not found."
+                });
+            }
+
+            storedFile = provider.garageImages[imageIndex];
+        } else {
+            storedFile = provider.documents?.[documentType];
+        }
+
+        if (!storedFile) {
+            return res.status(404).json({
+                success: false,
+                message: "Document not found."
+            });
+        }
+
+        const filename = path.basename(storedFile);
+
+        // Accept only UUID-based uploaded filenames.
+        if (
+            !/^[a-f0-9-]+\.(jpg|jpeg|png|pdf)$/i.test(filename)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid document filename."
+            });
+        }
+
+        const uploadDirectory = path.resolve(
+            __dirname,
+            "..",
+            "uploads"
+        );
+
+        const filePath = path.resolve(
+            uploadDirectory,
+            filename
+        );
+
+        if (path.dirname(filePath) !== uploadDirectory) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied."
+            });
+        }
+
+        if (!fs.existsSync(filePath)) {
+            return res.status(404).json({
+                success: false,
+                message: "Document file does not exist."
+            });
+        }
+
+        const extension = path.extname(filename).toLowerCase();
+
+        const contentTypes = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".pdf": "application/pdf"
+        };
+
+        res.setHeader(
+            "Content-Type",
+            contentTypes[extension]
+        );
+
+        res.setHeader(
+            "Content-Disposition",
+            `inline; filename="${filename}"`
+        );
+
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+
+        const stream = fs.createReadStream(filePath);
+
+        stream.on("error", (error) => {
+            console.error("Document stream error:", error);
+
+            if (!res.headersSent) {
+                res.status(500).json({
+                    success: false,
+                    message: "Unable to open document."
+                });
+            } else {
+                res.destroy(error);
+            }
+        });
+
+        stream.pipe(res);
+
+    } catch (error) {
+        console.error("View provider document error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Unable to retrieve document."
         });
     }
 };

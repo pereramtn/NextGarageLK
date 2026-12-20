@@ -73,16 +73,13 @@ const providerSchema = new mongoose.Schema(
             default: []
         },
 
-        // GPS location
         location: {
             type: {
                 type: String,
-                enum: ["Point"],
-                default: "Point"
+                enum: ["Point"]
             },
             coordinates: {
-                type: [Number],
-                default: undefined
+                type: [Number]
             }
         },
 

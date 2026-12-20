@@ -74,10 +74,7 @@ app.use(
     })
 );
 
-app.use(
-    "/uploads",
-    express.static(path.join(__dirname, "uploads"))
-);
+
 
 // AUTHENTICATION ROUTES
 app.use("/api/auth", authRoutes);

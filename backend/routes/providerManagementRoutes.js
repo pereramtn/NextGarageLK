@@ -125,5 +125,10 @@ router.delete(
     deleteService
 );
 
+router.get(
+    "/providers/:id/documents/:documentType/:index?",
+    viewProviderDocument
+);
+
 
 module.exports = router;

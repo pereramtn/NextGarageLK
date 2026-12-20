@@ -39,21 +39,29 @@ exports.submitBusinessDetails = async (req, res) => {
             });
         }
 
-        if (provider.verificationStatus === "approved") {
+        if (
+            provider.verificationStatus === "approved" &&
+            provider.isVerified
+        ) {
             return res.status(403).json({
                 success: false,
                 message: "Your business details are already approved."
             });
         }
 
-        if (provider.businessDetailsStatus === "submitted") {
+        // Prevent duplicate submission while pending
+        if (
+            provider.businessDetailsStatus === "submitted" &&
+            provider.verificationStatus === "pending" &&
+            provider.documentStatus === "submitted"
+        ) {
             return res.status(409).json({
                 success: false,
-                message: "Your business details are already submitted."
+                message: "Your business details are already submitted and waiting for admin verification."
             });
         }
 
-        // Validate business information
+        // Validate business name
         if (
             typeof businessName !== "string" ||
             !businessName.trim() ||
@@ -65,6 +73,7 @@ exports.submitBusinessDetails = async (req, res) => {
             });
         }
 
+        // Validate business address
         if (
             typeof businessAddress !== "string" ||
             !businessAddress.trim() ||
@@ -83,6 +92,8 @@ exports.submitBusinessDetails = async (req, res) => {
         if (
             longitude === undefined ||
             latitude === undefined ||
+            longitude === "" ||
+            latitude === "" ||
             !Number.isFinite(lng) ||
             !Number.isFinite(lat) ||
             lng < -180 ||
@@ -116,9 +127,47 @@ exports.submitBusinessDetails = async (req, res) => {
             });
         }
 
+        // Validate vehicle types before updating provider
+        let parsedVehicleTypes = [];
+
+        if (vehicleTypes !== undefined) {
+            parsedVehicleTypes = vehicleTypes;
+
+            if (typeof vehicleTypes === "string") {
+                try {
+                    parsedVehicleTypes = JSON.parse(vehicleTypes);
+                } catch {
+                    parsedVehicleTypes = vehicleTypes
+                        .split(",")
+                        .map((item) => item.trim())
+                        .filter(Boolean);
+                }
+            }
+
+            if (
+                !Array.isArray(parsedVehicleTypes) ||
+                parsedVehicleTypes.some(
+                    (item) => typeof item !== "string"
+                )
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Vehicle types must be a valid list."
+                });
+            }
+
+            parsedVehicleTypes = [
+                ...new Set(
+                    parsedVehicleTypes
+                        .map((item) => item.trim())
+                        .filter(Boolean)
+                )
+            ];
+        }
+
         const fileUrl = (file) => `/uploads/${file.filename}`;
 
-        // Update business details
+        // Save business information
         provider.businessName = businessName.trim();
         provider.businessAddress = businessAddress.trim();
 
@@ -133,35 +182,10 @@ exports.submitBusinessDetails = async (req, res) => {
             coordinates: [lng, lat]
         };
 
-        // Optional vehicle types
-        if (vehicleTypes !== undefined) {
-            let parsedVehicleTypes = vehicleTypes;
+        // Save vehicle types
+        provider.vehicleTypes = parsedVehicleTypes;
 
-            if (typeof vehicleTypes === "string") {
-                try {
-                    parsedVehicleTypes = JSON.parse(vehicleTypes);
-                } catch {
-                    parsedVehicleTypes = vehicleTypes
-                        .split(",")
-                        .map((item) => item.trim())
-                        .filter(Boolean);
-                }
-            }
-
-            if (!Array.isArray(parsedVehicleTypes)) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Vehicle types must be a valid list."
-                });
-            }
-
-            provider.vehicleTypes = parsedVehicleTypes
-                .filter((item) => typeof item === "string")
-                .map((item) => item.trim())
-                .filter(Boolean);
-        }
-
-        // Save uploaded documents
+        // Save verification documents
         provider.documents = {
             nicFront: fileUrl(nicFront),
             nicBack: fileUrl(nicBack),
@@ -169,10 +193,10 @@ exports.submitBusinessDetails = async (req, res) => {
             garagePhoto: fileUrl(garageImages[0])
         };
 
-        // Save all garage photos
+        // Save garage photos
         provider.garageImages = garageImages.map(fileUrl);
 
-        // Update submission and verification status
+        // Update submission status
         provider.businessDetailsStatus = "submitted";
         provider.documentStatus = "submitted";
         provider.verificationStatus = "pending";
@@ -249,10 +273,11 @@ exports.updateAvailability = async (req, res) => {
             });
         }
 
+        // Approval is required before becoming active.
+        // Phone OTP verification is not required.
         if (
             isActive &&
             (
-                !provider.isPhoneVerified ||
                 !provider.isVerified ||
                 provider.verificationStatus !== "approved" ||
                 provider.documentStatus !== "approved"
@@ -260,7 +285,7 @@ exports.updateAvailability = async (req, res) => {
         ) {
             return res.status(403).json({
                 success: false,
-                message: "Your account must be fully verified and approved before becoming active."
+                message: "Your account must be approved by admin before becoming active."
             });
         }
 
@@ -278,9 +303,11 @@ exports.updateAvailability = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Update provider availability error:", error);
+
         return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to update provider availability."
         });
     }
 };
@@ -294,7 +321,7 @@ exports.getProviderStatus = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
             .select(
-                "name businessName businessDetailsStatus isActive adminAccessStatus isBlocked isVerified verificationStatus documentStatus suspensionReason rejectionReason"
+                "name businessName businessAddress businessDescription businessDetailsStatus vehicleTypes isActive adminAccessStatus isBlocked isVerified verificationStatus documentStatus suspensionReason rejectionReason averageRating totalReviews"
             );
 
         if (!provider) {
@@ -310,9 +337,11 @@ exports.getProviderStatus = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Get provider status error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to retrieve provider status."
         });
     }
 };

@@ -30,10 +30,11 @@ const sendCustomerNotification = async (data) => {
 
 // CHECK PROVIDER ACCOUNT APPROVAL AND ELIGIBILITY
 // This does not check online/offline status.
+
+
 const getApprovedProvider = async (providerId) => {
     return Provider.findOne({
         _id: providerId,
-        isPhoneVerified: true,
         verificationStatus: "approved",
         documentStatus: "approved",
         isVerified: true,
@@ -43,12 +44,13 @@ const getApprovedProvider = async (providerId) => {
 };
 
 
+
 // CHECK WHETHER PROVIDER CAN ACCEPT NEW BOOKINGS
 // Provider must be online to accept a new booking.
+
 const getEligibleProvider = async (providerId) => {
     return Provider.findOne({
         _id: providerId,
-        isPhoneVerified: true,
         verificationStatus: "approved",
         documentStatus: "approved",
         isVerified: true,
@@ -57,6 +59,7 @@ const getEligibleProvider = async (providerId) => {
         isBlocked: false
     }).select("_id isActive");
 };
+
 
 
 // VALIDATE OPTIONAL SEARCH FILTERS
