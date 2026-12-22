@@ -6,22 +6,31 @@ const ProviderReport = require("../models/ProviderReport");
 const SystemSetting = require("../models/SystemSetting");
 
 
-// Get all provider reports
+// DEFAULT REPORT SUSPENSION THRESHOLD
+const DEFAULT_REPORT_THRESHOLD = 3;
+
+// VALID REPORT STATUSES
+const VALID_REPORT_STATUSES = [
+    "pending",
+    "under_review",
+    "resolved",
+    "dismissed"
+];
+
+
+// GET ALL PROVIDER REPORTS
 const getAllProviderReports = async (req, res) => {
     try {
         const { status, providerId } = req.query;
 
         const filter = {};
 
-        if (status) {
-            const validStatuses = [
-                "pending",
-                "under_review",
-                "resolved",
-                "dismissed"
-            ];
-
-            if (!validStatuses.includes(status)) {
+        // Validate status
+        if (status !== undefined && status !== "") {
+            if (
+                typeof status !== "string" ||
+                !VALID_REPORT_STATUSES.includes(status)
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Invalid report status."
@@ -31,8 +40,12 @@ const getAllProviderReports = async (req, res) => {
             filter.status = status;
         }
 
-        if (providerId) {
-            if (!mongoose.Types.ObjectId.isValid(providerId)) {
+        // Validate provider ID
+        if (providerId !== undefined && providerId !== "") {
+            if (
+                typeof providerId !== "string" ||
+                !mongoose.isValidObjectId(providerId)
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Invalid provider ID."
@@ -42,24 +55,56 @@ const getAllProviderReports = async (req, res) => {
             filter.provider = providerId;
         }
 
-        const reports = await ProviderReport.find(filter)
-            .populate(
-                "provider",
-                "name phone businessName businessAddress totalReports"
-            )
-            .populate(
-                "booking",
-                "bookingNumber status createdAt"
-            )
-            .populate(
-                "reviewedBy",
-                "name email"
-            )
-            .sort({ createdAt: -1 });
+        // Pagination
+        const page = Number(req.query.page) || 1;
+        const limit = Number(req.query.limit) || 50;
+
+        if (
+            !Number.isInteger(page) ||
+            !Number.isInteger(limit) ||
+            page < 1 ||
+            limit < 1 ||
+            limit > 100
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters."
+            });
+        }
+
+        const skip = (page - 1) * limit;
+
+        const [reports, totalReports] = await Promise.all([
+            ProviderReport.find(filter)
+                .populate(
+                    "provider",
+                    "name phone businessName businessAddress totalReports"
+                )
+                .populate(
+                    "booking",
+                    "bookingNumber status createdAt"
+                )
+                .populate(
+                    "reviewedBy",
+                    "name email"
+                )
+                .sort({
+                    createdAt: -1,
+                    _id: -1
+                })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+
+            ProviderReport.countDocuments(filter)
+        ]);
 
         return res.status(200).json({
             success: true,
             count: reports.length,
+            totalReports,
+            currentPage: page,
+            totalPages: Math.ceil(totalReports / limit),
             reports
         });
 
@@ -74,33 +119,63 @@ const getAllProviderReports = async (req, res) => {
 };
 
 
-// Update provider report status
+// UPDATE PROVIDER REPORT STATUS
 const updateProviderReportStatus = async (req, res) => {
     try {
         const { id } = req.params;
         const { status, adminNote } = req.body;
 
-        if (!mongoose.Types.ObjectId.isValid(id)) {
+        // Validate admin account
+        const adminId = req.user?.id || req.user?._id;
+
+        if (!mongoose.isValidObjectId(adminId)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid admin account."
+            });
+        }
+
+        // Validate report ID
+        if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid report ID."
             });
         }
 
-        const validStatuses = [
+        // Admin can move a report to these statuses
+        const allowedStatuses = [
             "under_review",
             "resolved",
             "dismissed"
         ];
 
-        if (!validStatuses.includes(status)) {
+        if (
+            typeof status !== "string" ||
+            !allowedStatuses.includes(status)
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid report status."
             });
         }
 
-        const note = adminNote ? String(adminNote).trim() : "";
+        // Validate admin note
+        if (
+            adminNote !== undefined &&
+            adminNote !== null &&
+            typeof adminNote !== "string"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid admin note."
+            });
+        }
+
+        const note =
+            typeof adminNote === "string"
+                ? adminNote.trim()
+                : "";
 
         if (note.length > 1000) {
             return res.status(400).json({
@@ -109,7 +184,32 @@ const updateProviderReportStatus = async (req, res) => {
             });
         }
 
-        const report = await ProviderReport.findById(id);
+        // Find report
+        const existingReport = await ProviderReport.findById(id);
+
+        if (!existingReport) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider report not found."
+            });
+        }
+
+        // Update report status
+        const report = await ProviderReport.findByIdAndUpdate(
+            id,
+            {
+                $set: {
+                    status,
+                    adminNote: note,
+                    reviewedBy: adminId,
+                    reviewedAt: new Date()
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
 
         if (!report) {
             return res.status(404).json({
@@ -118,39 +218,45 @@ const updateProviderReportStatus = async (req, res) => {
             });
         }
 
-        // Update report
-        report.status = status;
-        report.adminNote = note;
-        report.reviewedBy = req.user.id;
-        report.reviewedAt = new Date();
-
-        await report.save();
-
+        // Automatic suspension information
         let autoSuspended = false;
         let resolvedReportCount = 0;
-        let reportThreshold = 3;
+        let reportThreshold = DEFAULT_REPORT_THRESHOLD;
 
-        // Automatic suspension check only for resolved reports
+        // Automatic suspension is checked only for resolved reports
         if (status === "resolved") {
 
-            // Get configured system threshold
+            // Get system settings
             const settings = await SystemSetting.findOne({
                 settingKey: "global"
-            });
+            }).select("providerReportThreshold").lean();
 
-            reportThreshold =
-                settings?.providerReportThreshold || 3;
+            const configuredThreshold =
+                Number(settings?.providerReportThreshold);
 
-            // Count only admin-confirmed reports
-            resolvedReportCount = await ProviderReport.countDocuments({
-                provider: report.provider,
-                status: "resolved"
-            });
+            // Validate configured threshold
+            if (
+                Number.isInteger(configuredThreshold) &&
+                configuredThreshold > 0
+            ) {
+                reportThreshold = configuredThreshold;
+            }
 
-            // Check whether threshold has been reached
+            // Count admin-confirmed reports
+            resolvedReportCount =
+                await ProviderReport.countDocuments({
+                    provider: report.provider,
+                    status: "resolved"
+                });
+
+            // Check whether the threshold has been reached
             if (resolvedReportCount >= reportThreshold) {
 
-                // Suspend provider only if not already blocked or suspended
+                const reportSuspensionReason =
+                    "Automatically suspended after reaching the confirmed customer report threshold.";
+
+                // Suspend only providers who are not already
+                // administratively suspended or blocked.
                 const suspensionResult = await Provider.updateOne(
                     {
                         _id: report.provider,
@@ -161,10 +267,9 @@ const updateProviderReportStatus = async (req, res) => {
                         $set: {
                             isActive: false,
                             adminAccessStatus: "suspended",
-                            suspensionReason:
-                                "Automatically suspended after reaching the confirmed customer report threshold.",
+                            suspensionReason: reportSuspensionReason,
                             suspendedAt: new Date(),
-                            suspendedBy: req.user.id
+                            suspendedBy: adminId
                         }
                     }
                 );
@@ -174,10 +279,13 @@ const updateProviderReportStatus = async (req, res) => {
             }
         }
 
+        // Return updated report
         return res.status(200).json({
             success: true,
             message: "Provider report updated successfully.",
+
             report,
+
             automaticSuspension: {
                 threshold: reportThreshold,
                 resolvedReports: resolvedReportCount,
@@ -195,10 +303,10 @@ const updateProviderReportStatus = async (req, res) => {
     }
 };
 
-// Get provider report statistics
+
+// GET PROVIDER REPORT STATISTICS
 const getProviderReportStatistics = async (req, res) => {
     try {
-        // Count reports by status
         const [
             totalReports,
             pendingReports,
@@ -208,24 +316,31 @@ const getProviderReportStatistics = async (req, res) => {
             suspendedProviders,
             topReportedProviders
         ] = await Promise.all([
+
+            // Total reports
             ProviderReport.countDocuments(),
 
+            // Pending reports
             ProviderReport.countDocuments({
                 status: "pending"
             }),
 
+            // Under review reports
             ProviderReport.countDocuments({
                 status: "under_review"
             }),
 
+            // Resolved reports
             ProviderReport.countDocuments({
                 status: "resolved"
             }),
 
+            // Dismissed reports
             ProviderReport.countDocuments({
                 status: "dismissed"
             }),
 
+            // Providers suspended due to report threshold
             Provider.countDocuments({
                 adminAccessStatus: "suspended",
                 suspensionReason: {
@@ -234,6 +349,7 @@ const getProviderReportStatistics = async (req, res) => {
                 }
             }),
 
+            // Top reported providers
             ProviderReport.aggregate([
                 {
                     $match: {
@@ -250,7 +366,8 @@ const getProviderReportStatistics = async (req, res) => {
                 },
                 {
                     $sort: {
-                        resolvedReports: -1
+                        resolvedReports: -1,
+                        _id: 1
                     }
                 },
                 {
@@ -267,7 +384,7 @@ const getProviderReportStatistics = async (req, res) => {
                 {
                     $unwind: {
                         path: "$provider",
-                        preserveNullAndEmptyArrays: true
+                        preserveNullAndEmptyArrays: false
                     }
                 },
                 {
@@ -285,6 +402,7 @@ const getProviderReportStatistics = async (req, res) => {
 
         return res.status(200).json({
             success: true,
+
             statistics: {
                 totalReports,
                 pendingReports,
@@ -310,7 +428,7 @@ const getProviderReportStatistics = async (req, res) => {
 };
 
 
-
+// EXPORT CONTROLLERS
 module.exports = {
     getAllProviderReports,
     updateProviderReportStatus,

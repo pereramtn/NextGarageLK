@@ -11,17 +11,23 @@ const { notifyProvider } = require("../services/notificationService");
 const getAdminId = (req) =>
     req.user?.id || req.user?._id || req.user?.userId;
 
-const roundMoney = (value) =>
-    Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+const toCents = (value) =>
+    Math.round((Number(value || 0) + Number.EPSILON) * 100);
+
+const fromCents = (value) => value / 100;
 
 // GET PENDING COMMISSION PAYMENTS
 const getPendingCommissionPayments = async (req, res) => {
     try {
         const payments = await CommissionPayment.find({
-            status: "pending"
+            status: "pending",
+            paymentMethod: { $ne: "payhere" }
         })
             .populate("provider", "name phone email")
-            .populate("invoice", "invoiceNumber totalCommission paidAmount outstandingAmount dueDate status")
+            .populate(
+                "invoice",
+                "invoiceNumber totalCommission paidAmount outstandingAmount dueDate status"
+            )
             .sort({ submittedAt: 1 });
 
         return res.status(200).json({
@@ -145,9 +151,11 @@ const approveCommissionPayment = async (req, res) => {
 
         let approvedPayment = null;
         let invoiceFullyPaid = false;
+        let commissionSuspensionCleared = false;
         let providerId = null;
 
         await session.withTransaction(async () => {
+            // Find a payment that has not already been reviewed.
             const payment = await CommissionPayment.findOne({
                 _id: paymentId,
                 status: "pending"
@@ -166,43 +174,62 @@ const approveCommissionPayment = async (req, res) => {
                 throw new Error("INVOICE_NOT_FOUND");
             }
 
-            const outstanding = Number(invoice.outstandingAmount || 0);
-            const paymentAmount = Number(payment.amount || 0);
+            // Validate payment amount using cents to avoid floating-point errors.
+            const outstandingCents = toCents(invoice.outstandingAmount);
+            const paymentAmountCents = toCents(payment.amount);
 
             if (
-                outstanding <= 0 ||
-                paymentAmount <= 0 ||
-                paymentAmount > outstanding + 0.001
+                outstandingCents <= 0 ||
+                paymentAmountCents <= 0 ||
+                paymentAmountCents > outstandingCents
             ) {
                 throw new Error("INVALID_PAYMENT_AMOUNT");
             }
 
-            const newPaidAmount = roundMoney(
-                Number(invoice.paidAmount || 0) + paymentAmount
+            const now = new Date();
+
+            const currentPaidCents = toCents(invoice.paidAmount);
+            const newPaidCents = currentPaidCents + paymentAmountCents;
+            const newOutstandingCents = Math.max(
+                0,
+                outstandingCents - paymentAmountCents
             );
 
-            const newOutstanding = roundMoney(
-                Math.max(0, Number(invoice.totalCommission) - newPaidAmount)
-            );
+            invoice.paidAmount = fromCents(newPaidCents);
+            invoice.outstandingAmount = fromCents(newOutstandingCents);
 
-            invoice.paidAmount = newPaidAmount;
-            invoice.outstandingAmount = newOutstanding;
-            invoice.status = newOutstanding <= 0 ? "paid" : "partially_paid";
+            invoiceFullyPaid = newOutstandingCents === 0;
 
-            if (newOutstanding <= 0) {
-                invoice.paidAt = new Date();
-                invoiceFullyPaid = true;
+            if (invoiceFullyPaid) {
+                invoice.status = "paid";
+                invoice.paidAt = now;
+            } else {
+                invoice.status =
+                    invoice.dueDate < now
+                        ? "overdue"
+                        : "partially_paid";
             }
 
-            await invoice.save({ session });
-
+            // Mark payment as approved.
             payment.status = "approved";
             payment.reviewedBy = adminId;
-            payment.reviewedAt = new Date();
+            payment.reviewedAt = now;
             payment.adminNote = adminNote;
 
             await payment.save({ session });
 
+            // Clear current invoice-level proof details.
+            // Payment history remains in CommissionPayment.
+            invoice.paymentSubmittedAt = null;
+            invoice.paymentReference = null;
+            invoice.paymentProof = null;
+            invoice.verifiedBy = adminId;
+            invoice.verifiedAt = now;
+
+            await invoice.save({ session });
+
+            // Mark related booking commissions as paid
+            // only when the entire invoice is settled.
             if (invoiceFullyPaid) {
                 await BookingCommission.updateMany(
                     {
@@ -212,52 +239,49 @@ const approveCommissionPayment = async (req, res) => {
                     {
                         $set: {
                             status: "paid",
-                            paidAt: new Date()
+                            paidAt: now
                         }
                     },
                     { session }
                 );
             }
 
-            approvedPayment = payment;
             providerId = payment.provider;
-        });
+            approvedPayment = payment;
 
-        // Remove only commission-related suspension when no overdue
-        // commission invoice remains. Manual admin suspension/block
-        // fields are deliberately not changed.
-        const now = new Date();
+            // Check ALL commission invoices for this provider.
+            // Clear only commission-related suspension.
+            const remainingOutstandingInvoice =
+                await CommissionInvoice.findOne({
+                    provider: providerId,
+                    outstandingAmount: { $gt: 0 }
+                })
+                    .select("_id")
+                    .session(session)
+                    .lean();
 
-        const remainingOverdueInvoice = await CommissionInvoice.exists({
-            provider: providerId,
-            dueDate: { $lt: now },
-            outstandingAmount: { $gt: 0 },
-            status: {
-                $in: ["unpaid", "partially_paid", "rejected", "overdue"]
+            if (!remainingOutstandingInvoice) {
+                const providerUpdate = await Provider.updateOne(
+                    {
+                        _id: providerId,
+                        commissionSuspended: true
+                    },
+                    {
+                        $set: {
+                            commissionSuspended: false,
+                            commissionSuspendedAt: null,
+                            commissionSuspensionReason: ""
+                        }
+                    },
+                    { session }
+                );
+
+                commissionSuspensionCleared =
+                    providerUpdate.modifiedCount > 0;
             }
         });
 
-        let commissionSuspensionCleared = false;
-
-        if (!remainingOverdueInvoice) {
-            const providerUpdate = await Provider.updateOne(
-                {
-                    _id: providerId,
-                    commissionSuspended: true
-                },
-                {
-                    $set: {
-                        commissionSuspended: false,
-                        commissionSuspendedAt: null,
-                        commissionSuspensionReason: ""
-                    }
-                }
-            );
-
-            commissionSuspensionCleared =
-                providerUpdate.modifiedCount > 0;
-        }
-
+        // Send notification after the transaction succeeds.
         try {
             await notifyProvider({
                 providerId,
@@ -358,15 +382,39 @@ const rejectCommissionPayment = async (req, res) => {
                 throw new Error("INVOICE_NOT_FOUND");
             }
 
+            const now = new Date();
+
             payment.status = "rejected";
             payment.reviewedBy = adminId;
-            payment.reviewedAt = new Date();
+            payment.reviewedAt = now;
             payment.adminNote = adminNote;
 
             await payment.save({ session });
 
-            invoice.status = "rejected";
+            // Restore the correct invoice status after rejection.
+            const hasPaidAmount = toCents(invoice.paidAmount) > 0;
+            const hasOutstanding = toCents(invoice.outstandingAmount) > 0;
+            const isOverdue = invoice.dueDate < now;
+
+            if (!hasOutstanding) {
+                invoice.status = "paid";
+            } else if (isOverdue) {
+                invoice.status = "overdue";
+            } else if (hasPaidAmount) {
+                invoice.status = "partially_paid";
+            } else {
+                invoice.status = "rejected";
+            }
+
+            // Clear rejected submission details.
+            // The rejected proof remains in CommissionPayment history.
+            invoice.paymentSubmittedAt = null;
+            invoice.paymentReference = null;
+            invoice.paymentProof = null;
+
             invoice.adminNote = adminNote;
+            invoice.verifiedBy = null;
+            invoice.verifiedAt = null;
 
             await invoice.save({ session });
 
@@ -374,6 +422,7 @@ const rejectCommissionPayment = async (req, res) => {
             providerId = payment.provider;
         });
 
+        // Notify provider after successful rejection.
         try {
             await notifyProvider({
                 providerId,
