@@ -8,6 +8,10 @@ const Provider = require("../models/Provider");
 
 const { notifyProvider } = require("../services/notificationService");
 
+// ========================================
+// HELPERS
+// ========================================
+
 const getAdminId = (req) =>
     req.user?.id || req.user?._id || req.user?.userId;
 
@@ -16,7 +20,195 @@ const toCents = (value) =>
 
 const fromCents = (value) => value / 100;
 
+const getCommissionOutstandingCents = (commission) => {
+    if (
+        commission.outstandingAmount !== undefined &&
+        commission.outstandingAmount !== null
+    ) {
+        return Math.max(0, toCents(commission.outstandingAmount));
+    }
+
+    return Math.max(
+        0,
+        toCents(commission.commissionAmount) -
+        toCents(commission.paidAmount || 0)
+    );
+};
+
+const getCommissionPaidCents = (commission) => {
+    if (
+        commission.paidAmount !== undefined &&
+        commission.paidAmount !== null
+    ) {
+        return Math.max(0, toCents(commission.paidAmount));
+    }
+
+    return Math.max(
+        0,
+        toCents(commission.commissionAmount) -
+        getCommissionOutstandingCents(commission)
+    );
+};
+
+const getInvoiceStatusAfterPayment = (invoice, now) => {
+    const outstandingCents = toCents(invoice.outstandingAmount);
+
+    if (outstandingCents <= 0) {
+        return "paid";
+    }
+
+    if (
+        invoice.dueDate &&
+        new Date(invoice.dueDate) < now
+    ) {
+        return "overdue";
+    }
+
+    if (toCents(invoice.paidAmount) > 0) {
+        return "partially_paid";
+    }
+
+    return "unpaid";
+};
+
+/**
+ * Allocate an approved bank-transfer payment to BookingCommission.
+ *
+ * invoice scope:
+ *   Allocates to all outstanding services in FIFO order.
+ *
+ * service scope:
+ *   Allocates only to the selected service.
+ *
+ * weekly scope:
+ *   Allocates only to the selected weekly services.
+ *
+ * Supports partial payments.
+ * Must be called inside a MongoDB transaction.
+ */
+const allocateCommissionPayment = async ({
+    invoice,
+    payment,
+    session
+}) => {
+    let commissions;
+
+    if (
+        payment.paymentScope === "service" ||
+        payment.paymentScope === "weekly"
+    ) {
+        const commissionIds = payment.bookingCommissions || [];
+
+        if (!commissionIds.length) {
+            throw new Error("COMMISSION_RECORDS_MISSING");
+        }
+
+        commissions = await BookingCommission.find({
+            _id: { $in: commissionIds },
+            provider: payment.provider,
+            invoice: invoice._id,
+            status: { $in: ["invoiced", "partially_paid"] }
+        })
+            .sort({ confirmedAt: 1, _id: 1 })
+            .session(session);
+
+        if (commissions.length !== commissionIds.length) {
+            throw new Error("COMMISSION_RECORDS_MISSING");
+        }
+    } else {
+        // Invoice-level payments allocate across all outstanding
+        // commissions in FIFO order.
+        commissions = await BookingCommission.find({
+            invoice: invoice._id,
+            provider: payment.provider,
+            status: { $in: ["invoiced", "partially_paid"] }
+        })
+            .sort({ confirmedAt: 1, _id: 1 })
+            .session(session);
+    }
+
+    const totalSelectedOutstandingCents = commissions.reduce(
+        (total, commission) =>
+            total + getCommissionOutstandingCents(commission),
+        0
+    );
+
+    const paymentAmountCents = toCents(payment.amount);
+
+    if (
+        totalSelectedOutstandingCents <= 0 ||
+        paymentAmountCents <= 0 ||
+        paymentAmountCents > totalSelectedOutstandingCents
+    ) {
+        throw new Error("INVALID_COMMISSION_PAYMENT_AMOUNT");
+    }
+
+    // For invoice-level payments, the service balances must
+    // reconcile with the invoice outstanding balance.
+    if (payment.paymentScope === "invoice") {
+        if (
+            totalSelectedOutstandingCents !==
+            toCents(invoice.outstandingAmount)
+        ) {
+            throw new Error("COMMISSION_BALANCE_MISMATCH");
+        }
+    }
+
+    let remainingPaymentCents = paymentAmountCents;
+    const now = new Date();
+
+    for (const commission of commissions) {
+        if (remainingPaymentCents <= 0) {
+            break;
+        }
+
+        const currentOutstandingCents =
+            getCommissionOutstandingCents(commission);
+
+        if (currentOutstandingCents <= 0) {
+            continue;
+        }
+
+        const allocatedCents = Math.min(
+            currentOutstandingCents,
+            remainingPaymentCents
+        );
+
+        const newPaidCents =
+            getCommissionPaidCents(commission) + allocatedCents;
+
+        const newOutstandingCents =
+            currentOutstandingCents - allocatedCents;
+
+        commission.paidAmount = fromCents(newPaidCents);
+        commission.outstandingAmount =
+            fromCents(newOutstandingCents);
+
+        commission.status =
+            newOutstandingCents === 0
+                ? "paid"
+                : "partially_paid";
+
+        if (newOutstandingCents === 0) {
+            commission.paidAt = now;
+        } else {
+            commission.paidAt = null;
+        }
+
+        await commission.save({ session });
+
+        remainingPaymentCents -= allocatedCents;
+    }
+
+    if (remainingPaymentCents > 0) {
+        throw new Error("COMMISSION_ALLOCATION_FAILED");
+    }
+};
+
+// ========================================
 // GET PENDING COMMISSION PAYMENTS
+// ========================================
+
 const getPendingCommissionPayments = async (req, res) => {
     try {
         const payments = await CommissionPayment.find({
@@ -28,6 +220,10 @@ const getPendingCommissionPayments = async (req, res) => {
                 "invoice",
                 "invoiceNumber totalCommission paidAmount outstandingAmount dueDate status"
             )
+            .populate(
+                "bookingCommissions",
+                "commissionAmount paidAmount outstandingAmount status confirmedAt"
+            )
             .sort({ submittedAt: 1 });
 
         return res.status(200).json({
@@ -35,8 +231,12 @@ const getPendingCommissionPayments = async (req, res) => {
             count: payments.length,
             payments
         });
+
     } catch (error) {
-        console.error("Get pending commission payments error:", error);
+        console.error(
+            "Get pending commission payments error:",
+            error
+        );
 
         return res.status(500).json({
             success: false,
@@ -45,7 +245,10 @@ const getPendingCommissionPayments = async (req, res) => {
     }
 };
 
+// ========================================
 // GET COMMISSION INVOICES
+// ========================================
+
 const getAdminCommissionInvoices = async (req, res) => {
     try {
         const { status, providerId, from, to } = req.query;
@@ -123,8 +326,12 @@ const getAdminCommissionInvoices = async (req, res) => {
             count: invoices.length,
             invoices
         });
+
     } catch (error) {
-        console.error("Get admin commission invoices error:", error);
+        console.error(
+            "Get admin commission invoices error:",
+            error
+        );
 
         return res.status(500).json({
             success: false,
@@ -133,14 +340,20 @@ const getAdminCommissionInvoices = async (req, res) => {
     }
 };
 
+// ========================================
 // APPROVE COMMISSION PAYMENT
+// ========================================
+
 const approveCommissionPayment = async (req, res) => {
-    const session = await mongoose.startSession();
+    let session;
 
     try {
         const adminId = getAdminId(req);
         const { paymentId } = req.params;
-        const adminNote = String(req.body.adminNote || "").trim();
+
+        const adminNote = String(
+            req.body.adminNote || ""
+        ).trim();
 
         if (!mongoose.Types.ObjectId.isValid(paymentId)) {
             return res.status(400).json({
@@ -149,16 +362,27 @@ const approveCommissionPayment = async (req, res) => {
             });
         }
 
+        if (!mongoose.Types.ObjectId.isValid(adminId)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid admin account."
+            });
+        }
+
+        session = await mongoose.startSession();
+
         let approvedPayment = null;
         let invoiceFullyPaid = false;
         let commissionSuspensionCleared = false;
         let providerId = null;
 
         await session.withTransaction(async () => {
-            // Find a payment that has not already been reviewed.
+            // Only pending manual payments can be approved here.
+            // PayHere payments are automatically processed by callback.
             const payment = await CommissionPayment.findOne({
                 _id: paymentId,
-                status: "pending"
+                status: "pending",
+                paymentMethod: { $ne: "payhere" }
             }).session(session);
 
             if (!payment) {
@@ -174,9 +398,11 @@ const approveCommissionPayment = async (req, res) => {
                 throw new Error("INVOICE_NOT_FOUND");
             }
 
-            // Validate payment amount using cents to avoid floating-point errors.
-            const outstandingCents = toCents(invoice.outstandingAmount);
-            const paymentAmountCents = toCents(payment.amount);
+            const outstandingCents =
+                toCents(invoice.outstandingAmount);
+
+            const paymentAmountCents =
+                toCents(payment.amount);
 
             if (
                 outstandingCents <= 0 ||
@@ -186,17 +412,26 @@ const approveCommissionPayment = async (req, res) => {
                 throw new Error("INVALID_PAYMENT_AMOUNT");
             }
 
+            // Update BookingCommission balances first.
+            // This also validates the selected payment scope.
+            await allocateCommissionPayment({
+                invoice,
+                payment,
+                session
+            });
+
             const now = new Date();
 
-            const currentPaidCents = toCents(invoice.paidAmount);
-            const newPaidCents = currentPaidCents + paymentAmountCents;
-            const newOutstandingCents = Math.max(
-                0,
-                outstandingCents - paymentAmountCents
-            );
+            const newPaidCents =
+                toCents(invoice.paidAmount) +
+                paymentAmountCents;
+
+            const newOutstandingCents =
+                outstandingCents - paymentAmountCents;
 
             invoice.paidAmount = fromCents(newPaidCents);
-            invoice.outstandingAmount = fromCents(newOutstandingCents);
+            invoice.outstandingAmount =
+                fromCents(newOutstandingCents);
 
             invoiceFullyPaid = newOutstandingCents === 0;
 
@@ -205,12 +440,15 @@ const approveCommissionPayment = async (req, res) => {
                 invoice.paidAt = now;
             } else {
                 invoice.status =
-                    invoice.dueDate < now
+                    invoice.dueDate &&
+                    new Date(invoice.dueDate) < now
                         ? "overdue"
                         : "partially_paid";
+
+                invoice.paidAt = null;
             }
 
-            // Mark payment as approved.
+            // Approve manual bank transfer.
             payment.status = "approved";
             payment.reviewedBy = adminId;
             payment.reviewedAt = now;
@@ -218,8 +456,8 @@ const approveCommissionPayment = async (req, res) => {
 
             await payment.save({ session });
 
-            // Clear current invoice-level proof details.
-            // Payment history remains in CommissionPayment.
+            // Clear current invoice submission details.
+            // Payment history is preserved in CommissionPayment.
             invoice.paymentSubmittedAt = null;
             invoice.paymentReference = null;
             invoice.paymentProof = null;
@@ -228,29 +466,11 @@ const approveCommissionPayment = async (req, res) => {
 
             await invoice.save({ session });
 
-            // Mark related booking commissions as paid
-            // only when the entire invoice is settled.
-            if (invoiceFullyPaid) {
-                await BookingCommission.updateMany(
-                    {
-                        invoice: invoice._id,
-                        status: "invoiced"
-                    },
-                    {
-                        $set: {
-                            status: "paid",
-                            paidAt: now
-                        }
-                    },
-                    { session }
-                );
-            }
-
             providerId = payment.provider;
             approvedPayment = payment;
 
-            // Check ALL commission invoices for this provider.
-            // Clear only commission-related suspension.
+            // Clear commission suspension only if ALL invoices
+            // belonging to this provider have been settled.
             const remainingOutstandingInvoice =
                 await CommissionInvoice.findOne({
                     provider: providerId,
@@ -281,7 +501,7 @@ const approveCommissionPayment = async (req, res) => {
             }
         });
 
-        // Send notification after the transaction succeeds.
+        // Notify only after transaction commits.
         try {
             await notifyProvider({
                 providerId,
@@ -306,8 +526,12 @@ const approveCommissionPayment = async (req, res) => {
             invoiceFullyPaid,
             commissionSuspensionCleared
         });
+
     } catch (error) {
-        console.error("Approve commission payment error:", error);
+        console.error(
+            "Approve commission payment error:",
+            error
+        );
 
         const errors = {
             PAYMENT_NOT_FOUND_OR_REVIEWED: [
@@ -321,6 +545,22 @@ const approveCommissionPayment = async (req, res) => {
             INVALID_PAYMENT_AMOUNT: [
                 400,
                 "Payment amount is invalid for this invoice."
+            ],
+            INVALID_COMMISSION_PAYMENT_AMOUNT: [
+                400,
+                "Payment amount exceeds the selected service commission balance."
+            ],
+            COMMISSION_RECORDS_MISSING: [
+                400,
+                "Related service commission records were not found."
+            ],
+            COMMISSION_BALANCE_MISMATCH: [
+                400,
+                "Invoice and service commission balances do not match. Please check the commission records."
+            ],
+            COMMISSION_ALLOCATION_FAILED: [
+                400,
+                "Unable to allocate the approved payment to service commissions."
             ]
         };
 
@@ -332,19 +572,28 @@ const approveCommissionPayment = async (req, res) => {
                 ? response[1]
                 : "Failed to approve commission payment."
         });
+
     } finally {
-        await session.endSession();
+        if (session) {
+            await session.endSession();
+        }
     }
 };
 
+// ========================================
 // REJECT COMMISSION PAYMENT
+// ========================================
+
 const rejectCommissionPayment = async (req, res) => {
-    const session = await mongoose.startSession();
+    let session;
 
     try {
         const adminId = getAdminId(req);
         const { paymentId } = req.params;
-        const adminNote = String(req.body.adminNote || "").trim();
+
+        const adminNote = String(
+            req.body.adminNote || ""
+        ).trim();
 
         if (!mongoose.Types.ObjectId.isValid(paymentId)) {
             return res.status(400).json({
@@ -353,20 +602,32 @@ const rejectCommissionPayment = async (req, res) => {
             });
         }
 
+        if (!mongoose.Types.ObjectId.isValid(adminId)) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid admin account."
+            });
+        }
+
         if (!adminNote) {
             return res.status(400).json({
                 success: false,
-                message: "Please provide a reason for rejecting this payment."
+                message:
+                    "Please provide a reason for rejecting this payment."
             });
         }
+
+        session = await mongoose.startSession();
 
         let rejectedPayment = null;
         let providerId = null;
 
         await session.withTransaction(async () => {
+            // PayHere payments cannot be manually rejected here.
             const payment = await CommissionPayment.findOne({
                 _id: paymentId,
-                status: "pending"
+                status: "pending",
+                paymentMethod: { $ne: "payhere" }
             }).session(session);
 
             if (!payment) {
@@ -391,14 +652,19 @@ const rejectCommissionPayment = async (req, res) => {
 
             await payment.save({ session });
 
-            // Restore the correct invoice status after rejection.
-            const hasPaidAmount = toCents(invoice.paidAmount) > 0;
-            const hasOutstanding = toCents(invoice.outstandingAmount) > 0;
-            const isOverdue = invoice.dueDate < now;
+            // Restore invoice status based on its actual balance.
+            const hasPaidAmount =
+                toCents(invoice.paidAmount) > 0;
+
+            const hasOutstanding =
+                toCents(invoice.outstandingAmount) > 0;
 
             if (!hasOutstanding) {
                 invoice.status = "paid";
-            } else if (isOverdue) {
+            } else if (
+                invoice.dueDate &&
+                new Date(invoice.dueDate) < now
+            ) {
                 invoice.status = "overdue";
             } else if (hasPaidAmount) {
                 invoice.status = "partially_paid";
@@ -406,12 +672,11 @@ const rejectCommissionPayment = async (req, res) => {
                 invoice.status = "rejected";
             }
 
-            // Clear rejected submission details.
-            // The rejected proof remains in CommissionPayment history.
+            // Clear the rejected submission details.
+            // The rejected payment and its proof remain in history.
             invoice.paymentSubmittedAt = null;
             invoice.paymentReference = null;
             invoice.paymentProof = null;
-
             invoice.adminNote = adminNote;
             invoice.verifiedBy = null;
             invoice.verifiedAt = null;
@@ -422,14 +687,13 @@ const rejectCommissionPayment = async (req, res) => {
             providerId = payment.provider;
         });
 
-        // Notify provider after successful rejection.
+        // Notify after transaction commits.
         try {
             await notifyProvider({
                 providerId,
                 title: "Commission Payment Rejected",
                 message:
-                    `Your commission payment was rejected. ` +
-                    `Reason: ${adminNote}. Please review and submit valid payment proof.`,
+                    `Your commission payment was rejected. Reason: ${adminNote}. Please review and submit valid payment proof.`,
                 type: "commission_payment_rejected"
             });
         } catch (notificationError) {
@@ -444,8 +708,12 @@ const rejectCommissionPayment = async (req, res) => {
             message: "Commission payment rejected.",
             payment: rejectedPayment
         });
+
     } catch (error) {
-        console.error("Reject commission payment error:", error);
+        console.error(
+            "Reject commission payment error:",
+            error
+        );
 
         const errors = {
             PAYMENT_NOT_FOUND_OR_REVIEWED: [
@@ -466,10 +734,17 @@ const rejectCommissionPayment = async (req, res) => {
                 ? response[1]
                 : "Failed to reject commission payment."
         });
+
     } finally {
-        await session.endSession();
+        if (session) {
+            await session.endSession();
+        }
     }
 };
+
+// ========================================
+// EXPORTS
+// ========================================
 
 module.exports = {
     getPendingCommissionPayments,
