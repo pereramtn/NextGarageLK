@@ -1,0 +1,61 @@
+
+/* MAIN DASHBOARD LAYOUT */
+
+.dashboard-layout {
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 82px;
+
+  min-height: 100vh;
+  width: 100%;
+  background: #F5F7FF;
+  overflow-x: hidden;
+}
+
+/* MAIN CONTENT WRAPPER */
+
+.dashboard-main-wrapper {
+  margin-left: var(--sidebar-width);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: margin-left 0.3s ease;
+  min-width: 0;
+}
+
+/* COLLAPSED SIDEBAR */
+
+.dashboard-layout.sidebar-collapsed
+.dashboard-main-wrapper {
+  margin-left: var(--sidebar-collapsed-width);
+}
+
+/* PAGE CONTENT */
+
+.dashboard-main-content {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 28px;
+  box-sizing: border-box;
+}
+
+/* TABLET AND MOBILE */
+
+@media (max-width: 900px) {
+  .dashboard-main-wrapper,
+  .dashboard-layout.sidebar-collapsed
+  .dashboard-main-wrapper {
+    margin-left: 0;
+    min-height: 100vh;
+  }
+
+  .dashboard-main-content {
+    padding: 18px 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboard-main-content {
+    padding: 14px 10px;
+  }
+}

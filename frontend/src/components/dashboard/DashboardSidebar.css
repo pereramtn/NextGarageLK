@@ -1,0 +1,624 @@
+
+/* =========================================
+   NEXT GARAGE LK - DASHBOARD SIDEBAR
+   Theme: Navy / Lime / Gold / White
+========================================= */
+
+/* =========================================
+   SIDEBAR MAIN
+========================================= */
+
+.dashboard-sidebar {
+    width: 260px;
+    height: 100vh;
+    height: 100dvh;
+
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1200;
+
+    display: flex;
+    flex-direction: column;
+
+    background: #010038;
+    color: #FFFFFF;
+
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+
+    transition:
+        width 0.3s ease,
+        transform 0.3s ease;
+
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.dashboard-sidebar *,
+.dashboard-sidebar *::before,
+.dashboard-sidebar *::after {
+    box-sizing: border-box;
+}
+
+/* =========================================
+   SIDEBAR HEADER
+========================================= */
+
+.dashboard-sidebar-heading {
+    height: 90px;
+    min-height: 90px;
+
+    padding: 16px 20px;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    border-bottom: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+.dashboard-sidebar-logo {
+    width: 155px;
+    max-height: 58px;
+
+    object-fit: contain;
+    object-position: left center;
+
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+/* =========================================
+   SIDEBAR HEADER BUTTONS
+========================================= */
+
+.dashboard-sidebar-collapse,
+.dashboard-sidebar-close {
+    width: 36px;
+    height: 36px;
+
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border: none;
+    border-radius: 8px;
+
+    background: transparent;
+    color: #FFFFFF;
+
+    cursor: pointer;
+
+    transition:
+        background 0.2s ease,
+        color 0.2s ease,
+        transform 0.2s ease;
+}
+
+.dashboard-sidebar-collapse:hover,
+.dashboard-sidebar-close:hover {
+    background: rgba(255, 255, 255, 0.13);
+    color: #A3E635;
+}
+
+.dashboard-sidebar-collapse:active,
+.dashboard-sidebar-close:active {
+    transform: scale(0.94);
+}
+
+.dashboard-sidebar-collapse:focus-visible,
+.dashboard-sidebar-close:focus-visible {
+    outline: 2px solid #A3E635;
+    outline-offset: 3px;
+}
+
+.dashboard-sidebar-close {
+    display: none;
+}
+
+/* =========================================
+   PANEL TITLE
+========================================= */
+
+.dashboard-sidebar-panel-title {
+    padding: 19px 20px 4px;
+    min-width: 0;
+}
+
+.dashboard-sidebar-panel-title span {
+    display: block;
+
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 800;
+
+    letter-spacing: 0.3px;
+
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* =========================================
+   SIDEBAR MENU
+========================================= */
+
+.dashboard-sidebar-menu {
+    flex: 1;
+
+    padding: 20px 13px 25px;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    scrollbar-width: thin;
+    scrollbar-color: rgba(163, 230, 53, 0.35) transparent;
+}
+
+/* Webkit Scrollbar */
+
+.dashboard-sidebar-menu::-webkit-scrollbar {
+    width: 5px;
+}
+
+.dashboard-sidebar-menu::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.dashboard-sidebar-menu::-webkit-scrollbar-thumb {
+    background: rgba(163, 230, 53, 0.35);
+    border-radius: 10px;
+}
+
+.dashboard-sidebar-menu::-webkit-scrollbar-thumb:hover {
+    background: #A3E635;
+}
+
+/* =========================================
+   SECTION TITLE
+========================================= */
+
+.dashboard-sidebar-section {
+    display: block;
+
+    margin: 0 12px 17px;
+
+    color: #A3E635;
+
+    font-size: 10px;
+    font-weight: 800;
+
+    letter-spacing: 1.3px;
+
+    white-space: nowrap;
+}
+
+/* =========================================
+   MENU LINKS
+========================================= */
+
+.dashboard-sidebar-link {
+    position: relative;
+
+    min-height: 47px;
+
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    padding: 12px 14px;
+    margin-bottom: 7px;
+
+    border-radius: 8px;
+    border-left: 4px solid transparent;
+
+    text-decoration: none;
+    color: #FFFFFF;
+
+    font-size: 13px;
+    font-weight: 500;
+
+    white-space: nowrap;
+
+    transition:
+        background 0.2s ease,
+        color 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.2s ease;
+}
+
+.dashboard-sidebar-link svg {
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.dashboard-sidebar-link span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dashboard-sidebar-link:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #A3E635;
+    transform: translateX(2px);
+}
+
+.dashboard-sidebar-link:hover svg {
+    transform: scale(1.08);
+}
+
+/* =========================================
+   ACTIVE MENU
+========================================= */
+
+.dashboard-sidebar-link.active {
+    background: #A3E635;
+    color: #010038;
+
+    border-left-color: #EAB308;
+
+    font-weight: 800;
+
+    box-shadow: 0 4px 12px rgba(163, 230, 53, 0.12);
+}
+
+.dashboard-sidebar-link.active:hover {
+    background: #B7F45A;
+    color: #010038;
+}
+
+.dashboard-sidebar-link.active svg {
+    color: #010038;
+}
+
+/* =========================================
+   SIDEBAR BOTTOM
+========================================= */
+
+.dashboard-sidebar-bottom {
+    min-height: 75px;
+
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    padding: 17px 20px;
+
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
+
+    color: #A3E635;
+
+    flex-shrink: 0;
+}
+
+.dashboard-sidebar-bottom > svg {
+    flex-shrink: 0;
+}
+
+.dashboard-sidebar-bottom div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    min-width: 0;
+}
+
+.dashboard-sidebar-bottom strong {
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.dashboard-sidebar-bottom span {
+    color: #CBD5E1;
+    font-size: 10px;
+
+    white-space: nowrap;
+}
+
+/* =========================================
+   COLLAPSED DESKTOP SIDEBAR
+========================================= */
+
+.dashboard-sidebar.sidebar-is-collapsed {
+    width: 82px;
+}
+
+/* Collapsed Header */
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-heading {
+    padding: 15px;
+
+    flex-direction: column;
+    justify-content: center;
+
+    gap: 8px;
+
+    height: 110px;
+    min-height: 110px;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-logo {
+    width: 45px;
+    height: 42px;
+
+    object-fit: contain;
+    object-position: center;
+}
+
+/* Hide Panel Title */
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-panel-title {
+    display: none;
+}
+
+/* Collapsed Menu */
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-menu {
+    padding: 22px 12px;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-section {
+    display: none;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-link {
+    justify-content: center;
+
+    padding: 13px 0;
+    gap: 0;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-link span {
+    display: none;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-link:hover {
+    transform: none;
+}
+
+/* Collapsed Bottom */
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-bottom {
+    justify-content: center;
+    padding: 18px 0;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-bottom div {
+    display: none;
+}
+
+/* =========================================
+   MOBILE OVERLAY
+========================================= */
+
+.dashboard-sidebar-overlay {
+    display: none;
+}
+
+/* =========================================
+   TABLET AND MOBILE
+========================================= */
+
+@media (max-width: 900px) {
+
+    .dashboard-sidebar {
+        width: 260px;
+
+        transform: translateX(-100%);
+
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed {
+        width: 260px;
+    }
+
+    .dashboard-sidebar.sidebar-open {
+        transform: translateX(0);
+    }
+
+    /* Show Close Button */
+
+    .dashboard-sidebar-close {
+        display: flex;
+    }
+
+    .dashboard-sidebar-collapse {
+        display: none;
+    }
+
+    /* Overlay */
+
+    .dashboard-sidebar-overlay {
+        display: block;
+
+        position: fixed;
+        inset: 0;
+
+        z-index: 1150;
+
+        background: rgba(1, 0, 56, 0.58);
+
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+    }
+
+    /* Restore Full Header */
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-heading {
+        height: 90px;
+        min-height: 90px;
+
+        padding: 16px 20px;
+
+        flex-direction: row;
+        justify-content: space-between;
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-logo {
+        width: 155px;
+        height: auto;
+
+        object-position: left center;
+    }
+
+    /* Restore Panel Title */
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-panel-title {
+        display: block;
+    }
+
+    /* Restore Menu */
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-menu {
+        padding: 20px 13px 25px;
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-section {
+        display: block;
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-link {
+        justify-content: flex-start;
+
+        padding: 12px 14px;
+        gap: 14px;
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-link span {
+        display: inline;
+    }
+
+    /* Restore Bottom */
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-bottom {
+        justify-content: flex-start;
+        padding: 17px 20px;
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed
+    .dashboard-sidebar-bottom div {
+        display: flex;
+    }
+}
+
+/* =========================================
+   SMALL MOBILE
+========================================= */
+
+@media (max-width: 400px) {
+
+    .dashboard-sidebar {
+        width: min(280px, 85vw);
+    }
+
+    .dashboard-sidebar.sidebar-is-collapsed {
+        width: min(280px, 85vw);
+    }
+
+    .dashboard-sidebar-heading {
+        padding: 14px 16px;
+    }
+
+    .dashboard-sidebar-logo {
+        width: 140px;
+    }
+
+    .dashboard-sidebar-panel-title {
+        padding-left: 17px;
+    }
+
+    .dashboard-sidebar-menu {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .dashboard-sidebar-link {
+        font-size: 12px;
+    }
+}
+
+/* =========================================
+   REDUCED MOTION
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .dashboard-sidebar,
+    .dashboard-sidebar *,
+    .dashboard-sidebar *::before,
+    .dashboard-sidebar *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+
+}
+
+
+/* =========================================
+   CHAT UNREAD BADGE
+========================================= */
+
+.sidebar-chat-unread-badge {
+    margin-left: auto;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50px;
+    background: #A3E635;
+    color: #010038;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(163, 230, 53, 0.2);
+}
+
+.dashboard-sidebar-link.active .sidebar-chat-unread-badge {
+    background: #FFFFFF;
+    color: #010038;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.sidebar-chat-unread-badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 9px;
+}
+
+.dashboard-sidebar.sidebar-is-collapsed
+.dashboard-sidebar-link {
+    position: relative;
+}
