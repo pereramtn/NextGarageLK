@@ -8,7 +8,7 @@ import {
   Languages
 } from 'lucide-react';
 
-import logo from '../assets/logo.png';
+import logo from '../assets/logo3.webp';
 import './Navbar.css';
 
 function Navbar() {
@@ -18,8 +18,6 @@ function Navbar() {
   const language =
     localStorage.getItem('nextgarage_language') || 'en';
 
-  
-
   const translations = {
     en: {
       home: 'Home',
@@ -28,7 +26,8 @@ function Navbar() {
       about: 'About Us',
       contact: 'Contact',
       selectRole: 'Select Role',
-      changeLanguage: 'Change Language'
+      changeLanguage: 'Change Language',
+      menu: 'Toggle navigation menu'
     },
     si: {
       home: 'මුල් පිටුව',
@@ -36,8 +35,9 @@ function Navbar() {
       howItWorks: 'ක්‍රියා කරන ආකාරය',
       about: 'අප ගැන',
       contact: 'සම්බන්ධ වන්න',
-      selectRole: 'Roll තෝරන්න',
-      changeLanguage: 'භාෂාව වෙනස් කරන්න'
+      selectRole: 'භූමිකාව තෝරන්න',
+      changeLanguage: 'භාෂාව වෙනස් කරන්න',
+      menu: 'Navigation menu එක විවෘත කරන්න'
     }
   };
 
@@ -48,10 +48,22 @@ function Navbar() {
   };
 
   const goToLanguageSelection = () => {
-    setMenuOpen(false);
+    closeMenu();
     navigate('/');
   };
 
+  const goToRoleSelection = () => {
+  closeMenu();
+
+  if (window.location.pathname === '/home') {
+    document.getElementById('roles')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    });
+  } else {
+    navigate('/home#roles');
+  }
+};
   return (
     <header className="main-navbar">
       <div className="navbar-container">
@@ -67,27 +79,24 @@ function Navbar() {
 
         {/* NAVIGATION LINKS */}
         <nav className={`navbar-links ${menuOpen ? 'active' : ''}`}>
-          <a href="#home" onClick={closeMenu}>{t.home}</a>
-          <a href="#services" onClick={closeMenu}>{t.services}</a>
-          <a href="#how-it-works" onClick={closeMenu}>{t.howItWorks}</a>
-          <a href="#about" onClick={closeMenu}>{t.about}</a>
-          <a href="#contact" onClick={closeMenu}>{t.contact}</a>
+          <a href="#home" onClick={closeMenu}>
+            {t.home}
+          </a>
 
-          <button
-            type="button"
-            className="mobile-language-button"
-            onClick={goToLanguageSelection}
-          >
-            <Languages size={17} />
-            {t.changeLanguage}
-          </button>
+          <a href="#services" onClick={closeMenu}>
+            {t.services}
+          </a>
 
-          <a
-            href="/role-selection"
-            className="mobile-get-help"
-            onClick={closeMenu}
-          >
-            {t.selectRole}
+          <a href="#how-it-works" onClick={closeMenu}>
+            {t.howItWorks}
+          </a>
+
+          <a href="#about" onClick={closeMenu}>
+            {t.about}
+          </a>
+
+          <a href="#contact" onClick={closeMenu}>
+            {t.contact}
           </a>
         </nav>
 
@@ -103,15 +112,19 @@ function Navbar() {
             <span>{t.changeLanguage}</span>
           </button>
 
-          <a href="/role-selection" className="navbar-help-button">
+          <button
+            type="button"
+            className="navbar-help-button"
+            onClick={goToRoleSelection}
+          >
             {t.selectRole}
-          </a>
+          </button>
 
           <button
             type="button"
             className="navbar-menu-button"
             onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle navigation menu"
+            aria-label={t.menu}
             aria-expanded={menuOpen}
           >
             {menuOpen ? <X size={25} /> : <Menu size={25} />}
