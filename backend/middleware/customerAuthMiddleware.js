@@ -1,69 +1,46 @@
 
-const jwt = require("jsonwebtoken");
+const CUSTOMER_PHONE_REGEX = /^[0-9+\-\s()]{7,20}$/;
 
 const customerProtect = (req, res, next) => {
     try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({
-                success: false,
-                message: "Access denied. Customer authentication required."
-            });
-        }
-
-        const token = authHeader.substring(7).trim();
-
-        if (!token) {
-            return res.status(401).json({
-                success: false,
-                message: "Authentication token is missing."
-            });
-        }
-
-        if (!process.env.JWT_SECRET) {
-            return res.status(500).json({
-                success: false,
-                message: "Authentication configuration error."
-            });
-        }
-
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET,
-            { algorithms: ["HS256"] }
-        );
+        // Read customer phone from request body, query, or header.
+        const customerPhone =
+            req.body?.customerPhone ||
+            req.body?.phone ||
+            req.query?.customerPhone ||
+            req.query?.phone ||
+            req.headers["x-customer-phone"];
 
         if (
-            !decoded ||
-            decoded.role !== "customer" ||
-            typeof decoded.id !== "string" ||
-            !decoded.id.trim()
+            typeof customerPhone !== "string" ||
+            !CUSTOMER_PHONE_REGEX.test(customerPhone.trim())
         ) {
-            return res.status(403).json({
+            return res.status(400).json({
                 success: false,
-                message: "Access denied. Customer authentication required."
+                message: "A valid customer phone number is required."
             });
         }
 
+        // Booking number can be supplied for booking-specific requests.
+        const bookingNumber =
+            req.body?.bookingNumber ||
+            req.query?.bookingNumber ||
+            null;
+
         req.customer = {
-            phone: decoded.id,
+            phone: customerPhone.trim(),
+            bookingNumber,
             role: "customer"
         };
 
         next();
 
     } catch (error) {
-        if (error.name === "TokenExpiredError") {
-            return res.status(401).json({
-                success: false,
-                message: "Customer session has expired. Please verify your phone number again."
-            });
-        }
+        console.error("Customer identification error:", error);
 
-        return res.status(401).json({
+        return res.status(400).json({
             success: false,
-            message: "Invalid customer authentication token."
+            message: "Unable to identify customer."
         });
     }
 };

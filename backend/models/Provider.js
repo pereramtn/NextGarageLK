@@ -50,6 +50,12 @@ const providerSchema = new mongoose.Schema(
             default: ""
         },
 
+        businessCity: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
         businessDescription: {
             type: String,
             trim: true,
