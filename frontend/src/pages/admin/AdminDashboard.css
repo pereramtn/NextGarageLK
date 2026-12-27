@@ -1,0 +1,735 @@
+
+.admin-dashboard {
+    width: 100%;
+    min-height: 100%;
+    color: #292524;
+}
+
+/* Heading */
+
+.admin-dashboard-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 28px;
+}
+
+.admin-dashboard-heading h1 {
+    margin: 0 0 8px;
+    color: #010038;
+    font-size: 27px;
+    font-weight: 750;
+}
+
+.admin-dashboard-heading p {
+    margin: 0;
+    color: #64748B;
+    font-size: 14px;
+}
+
+.admin-refresh-button {
+    width: 43px;
+    height: 43px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #E2E8F0;
+    border-radius: 11px;
+    background: #FFFFFF;
+    color: #010038;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.admin-refresh-button:hover {
+    background: #ECFCCB;
+    border-color: #A3E635;
+}
+
+.admin-refresh-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.refresh-spinning {
+    animation: adminRefreshSpin 1s linear infinite;
+}
+
+@keyframes adminRefreshSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Statistics Cards */
+
+.admin-statistics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 32px;
+}
+
+.admin-stat-card {
+    min-width: 0;
+    min-height: 145px;
+    padding: 23px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(1, 0, 56, 0.04);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.admin-stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 9px 24px rgba(1, 0, 56, 0.09);
+}
+
+.admin-stat-info {
+    min-width: 0;
+}
+
+.admin-stat-info p {
+    margin: 0 0 13px;
+    color: #64748B;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.admin-stat-info h2 {
+    margin: 0;
+    color: #010038;
+    font-size: 32px;
+    font-weight: 750;
+    line-height: 1;
+}
+
+.admin-stat-icon {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+}
+
+.admin-stat-icon.navy {
+    background: #EEF0FF;
+    color: #010038;
+}
+
+.admin-stat-icon.green {
+    background: #ECFCCB;
+    color: #15803D;
+}
+
+.admin-stat-icon.gold {
+    background: #FEF3C7;
+    color: #B45309;
+}
+
+.admin-stat-icon.red {
+    background: #FEF2F2;
+    color: #DC2626;
+}
+
+/* Recent Providers */
+
+.admin-recent-section {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 15px;
+    padding: 24px;
+    box-shadow: 0 4px 15px rgba(1, 0, 56, 0.04);
+}
+
+.admin-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+}
+
+.admin-section-heading h2 {
+    margin: 0;
+    color: #010038;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+/* Table */
+
+.admin-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.admin-providers-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.admin-providers-table th {
+    padding: 14px 15px;
+    background: #F1F5FF;
+    color: #010038;
+    font-size: 12px;
+    font-weight: 700;
+    border-bottom: 1px solid #E2E8F0;
+}
+
+.admin-providers-table th:first-child {
+    border-radius: 8px 0 0 8px;
+}
+
+.admin-providers-table th:last-child {
+    border-radius: 0 8px 8px 0;
+}
+
+.admin-providers-table td {
+    padding: 16px 15px;
+    border-bottom: 1px solid #E2E8F0;
+    color: #64748B;
+    font-size: 13px;
+}
+
+.admin-providers-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.admin-providers-table tbody tr:hover {
+    background: #F8FAFF;
+}
+
+.admin-providers-table td strong {
+    color: #292524;
+    font-weight: 650;
+}
+
+/* Status Badges */
+
+.admin-status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 11px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.admin-status-badge.approved {
+    color: #15803D;
+    background: #DCFCE7;
+}
+
+.admin-status-badge.pending {
+    color: #A16207;
+    background: #FEF3C7;
+}
+
+.admin-status-badge.rejected {
+    color: #DC2626;
+    background: #FEE2E2;
+}
+
+/* Empty State */
+
+.admin-empty-state {
+    padding: 35px 15px;
+    text-align: center;
+    color: #64748B;
+    font-size: 14px;
+}
+
+/* Loading */
+
+.admin-dashboard-loading {
+    min-height: 300px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    color: #64748B;
+}
+
+.admin-loading-spinner {
+    width: 43px;
+    height: 43px;
+    border: 4px solid #E2E8F0;
+    border-top-color: #A3E635;
+    border-radius: 50%;
+    animation: adminRefreshSpin 0.8s linear infinite;
+}
+
+.admin-dashboard-loading p {
+    margin: 0;
+    font-size: 14px;
+}
+
+/* Error */
+
+.admin-dashboard-error {
+    min-height: 230px;
+    padding: 25px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 13px;
+    background: #FFFFFF;
+    border: 1px solid #FECACA;
+    border-radius: 14px;
+    color: #DC2626;
+    text-align: center;
+}
+
+.admin-dashboard-error p {
+    margin: 0;
+    font-size: 14px;
+}
+
+.admin-dashboard-error button {
+    padding: 10px 19px;
+    border: none;
+    border-radius: 8px;
+    background: #010038;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-dashboard-error button:hover {
+    background: #A3E635;
+    color: #010038;
+}
+
+/* Responsive */
+
+@media (max-width: 1100px) {
+    .admin-statistics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 650px) {
+    .admin-dashboard-heading {
+        margin-bottom: 22px;
+    }
+
+    .admin-dashboard-heading h1 {
+        font-size: 21px;
+    }
+
+    .admin-dashboard-heading p {
+        font-size: 12px;
+    }
+
+    .admin-statistics-grid {
+        gap: 12px;
+        margin-bottom: 23px;
+    }
+
+    .admin-stat-card {
+        min-height: 115px;
+        padding: 15px;
+        border-radius: 12px;
+    }
+
+    .admin-stat-info p {
+        font-size: 11px;
+        margin-bottom: 10px;
+    }
+
+    .admin-stat-info h2 {
+        font-size: 26px;
+    }
+
+    .admin-stat-icon {
+        width: 41px;
+        height: 41px;
+        border-radius: 10px;
+    }
+
+    .admin-stat-icon svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    .admin-recent-section {
+        padding: 16px;
+        border-radius: 12px;
+    }
+
+    .admin-section-heading h2 {
+        font-size: 16px;
+    }
+
+    .admin-providers-table th,
+    .admin-providers-table td {
+        padding: 12px;
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 380px) {
+    .admin-stat-card {
+        padding: 11px;
+    }
+
+    .admin-stat-icon {
+        width: 35px;
+        height: 35px;
+    }
+
+    .admin-stat-info h2 {
+        font-size: 23px;
+    }
+}
+
+
+/* =================================
+   COLOURFUL ADMIN STATISTICS CARDS
+================================= */
+
+.admin-stat-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    transition: all 0.3s ease;
+}
+
+/* Total Providers - Navy Blue */
+
+.admin-stat-card:nth-child(1) {
+    background: linear-gradient(135deg, #EEF0FF 0%, #FFFFFF 100%);
+    border: 1px solid #C7CCF5;
+    border-bottom: 4px solid #010038;
+}
+
+.admin-stat-card:nth-child(1) .admin-stat-icon {
+    background: linear-gradient(135deg, #010038, #37377A);
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(1, 0, 56, 0.18);
+}
+
+/* Approved Providers - Lime Green */
+
+.admin-stat-card:nth-child(2) {
+    background: linear-gradient(135deg, #ECFCCB 0%, #FFFFFF 100%);
+    border: 1px solid #D0E9A0;
+    border-bottom: 4px solid #65A30D;
+}
+
+.admin-stat-card:nth-child(2) .admin-stat-icon {
+    background: linear-gradient(135deg, #65A30D, #A3E635);
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(101, 163, 13, 0.2);
+}
+
+/* Pending Providers - Gold */
+
+.admin-stat-card:nth-child(3) {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FFFFFF 100%);
+    border: 1px solid #F5D98A;
+    border-bottom: 4px solid #D97706;
+}
+
+.admin-stat-card:nth-child(3) .admin-stat-icon {
+    background: linear-gradient(135deg, #D97706, #EAB308);
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(217, 119, 6, 0.2);
+}
+
+/* Rejected Providers - Soft Red */
+
+.admin-stat-card:nth-child(4) {
+    background: linear-gradient(135deg, #FEE2E2 0%, #FFFFFF 100%);
+    border: 1px solid #FECACA;
+    border-bottom: 4px solid #DC2626;
+}
+
+.admin-stat-card:nth-child(4) .admin-stat-icon {
+    background: linear-gradient(135deg, #DC2626, #F87171);
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(220, 38, 38, 0.18);
+}
+
+/* Card Hover Effects */
+
+.admin-stat-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 12px 28px rgba(1, 0, 56, 0.12);
+}
+
+.admin-stat-info h2 {
+    font-size: 34px;
+    letter-spacing: -1px;
+}
+
+.admin-stat-info p {
+    color: #475569;
+}
+
+/* Recent Providers Section */
+
+.admin-recent-section {
+    background: linear-gradient(135deg, #EEF0FF 0%, #FFFFFF 35%);
+    border: 1px solid #D9DDFB;
+    border-top: 4px solid #010038;
+    box-shadow: 0 6px 20px rgba(1, 0, 56, 0.06);
+}
+
+/* Table Header */
+
+.admin-providers-table th {
+    background: #010038;
+    color: #FFFFFF;
+    border-bottom: 3px solid #A3E635;
+}
+
+.admin-providers-table tbody tr:hover {
+    background: #F1FAD9;
+}
+
+/* Mobile */
+
+@media (max-width: 650px) {
+    .admin-stat-card {
+        border-radius: 12px;
+    }
+
+    .admin-stat-info h2 {
+        font-size: 26px;
+    }
+}
+
+
+/* =========================================
+   UPDATED ADMIN DASHBOARD - 5 STAT CARDS
+========================================= */
+
+.admin-statistics-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Total Customers - Purple */
+
+.admin-stat-card:nth-child(2) {
+    background: linear-gradient(135deg, #F3E8FF 0%, #FFFFFF 100%);
+    border: 1px solid #DDD0F5;
+    border-bottom: 4px solid #7E22CE;
+}
+
+.admin-stat-card:nth-child(2) .admin-stat-icon {
+    background: linear-gradient(135deg, #7E22CE, #A855F7);
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(126, 34, 206, 0.2);
+}
+
+/* Update other card colors after inserting customer card */
+
+.admin-stat-card:nth-child(3) {
+    background: linear-gradient(135deg, #ECFCCB 0%, #FFFFFF 100%);
+    border: 1px solid #D0E9A0;
+    border-bottom: 4px solid #65A30D;
+}
+
+.admin-stat-card:nth-child(3) .admin-stat-icon {
+    background: linear-gradient(135deg, #65A30D, #A3E635);
+    color: #FFFFFF;
+}
+
+.admin-stat-card:nth-child(4) {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FFFFFF 100%);
+    border: 1px solid #F5D98A;
+    border-bottom: 4px solid #D97706;
+}
+
+.admin-stat-card:nth-child(4) .admin-stat-icon {
+    background: linear-gradient(135deg, #D97706, #EAB308);
+    color: #FFFFFF;
+}
+
+.admin-stat-card:nth-child(5) {
+    background: linear-gradient(135deg, #FEE2E2 0%, #FFFFFF 100%);
+    border: 1px solid #FECACA;
+    border-bottom: 4px solid #DC2626;
+}
+
+.admin-stat-card:nth-child(5) .admin-stat-icon {
+    background: linear-gradient(135deg, #DC2626, #F87171);
+    color: #FFFFFF;
+}
+
+/* =========================================
+   QUICK ACCESS
+========================================= */
+
+.admin-quick-section {
+    margin-bottom: 28px;
+    padding: 24px;
+    background:linear-gradient(2deg,#8ae70960,#FFFFFF);
+    border: 1px solid #E2E8F0;
+    border-top: 4px solid #A3E635;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(1, 0, 56, 0.04);
+}
+
+.admin-quick-section .admin-section-heading {
+    margin-bottom: 18px;
+}
+
+.admin-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.admin-quick-card {
+    min-width: 0;
+    min-height: 95px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 18px;
+    position: relative;
+    overflow: hidden;
+    border: 2px solid #020133;
+    border-radius: 13px;
+    color: #010038;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 700;
+    transition: all 0.25s ease;
+}
+
+.admin-quick-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 9px 20px rgba(1, 0, 56, 0.09);
+}
+
+.admin-quick-icon {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+}
+
+.quick-notifications {
+    background: linear-gradient(135deg, #EEF0FF, #FFFFFF);
+    border-color: #C7CCF5;
+}
+
+.quick-notifications .admin-quick-icon {
+    background: #010038;
+    color: #FFFFFF;
+}
+
+.quick-verifications {
+    background: linear-gradient(135deg, #F1FAD9, #FFFFFF);
+    border-color: #98ea00;
+}
+
+.quick-verifications .admin-quick-icon {
+    background: #65A30D;
+    color: #FFFFFF;
+}
+
+.quick-chats {
+    background: linear-gradient(135deg, #FEF3C7, #FFFFFF);
+    border-color: #c39003;
+}
+
+.quick-chats .admin-quick-icon {
+    background: #D97706;
+    color: #FFFFFF;
+}
+
+.admin-quick-arrow {
+    margin-left: auto;
+    font-size: 22px;
+    color: #64748B;
+    transition: transform 0.2s ease;
+}
+
+.admin-quick-card:hover .admin-quick-arrow {
+    transform: translateX(4px);
+    color: #010038;
+}
+
+/* =========================================
+   RECENT CUSTOMERS
+========================================= */
+
+.admin-recent-customers {
+    margin-top: 25px;
+    background: linear-gradient(135deg, #F1FAD9 0%, #FFFFFF 35%);
+    border: 1px solid #D0E9A0;
+    border-top: 4px solid #65A30D;
+}
+
+.admin-customers-table {
+    min-width: 650px;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 1250px) {
+    .admin-statistics-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .admin-quick-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-quick-card {
+        min-height: 75px;
+    }
+}
+
+@media (max-width: 650px) {
+    .admin-statistics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-quick-section {
+        padding: 16px;
+    }
+
+    .admin-quick-card {
+        padding: 13px;
+        font-size: 12px;
+    }
+
+    .admin-quick-icon {
+        width: 42px;
+        height: 42px;
+    }
+}
+
+@media (max-width: 380px) {
+    .admin-statistics-grid {
+        grid-template-columns: 1fr;
+    }
+}
