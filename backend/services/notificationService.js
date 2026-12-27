@@ -4,29 +4,31 @@ const mongoose = require("mongoose");
 const Notification = require("../models/Notification");
 const Booking = require("../models/Booking");
 
-
 // ALLOWED NOTIFICATION TYPES
+// Keep these synchronized with Notification.js enum.
 const ALLOWED_NOTIFICATION_TYPES = [
     "booking_created",
     "booking_accepted",
     "booking_rejected",
+    "booking_cancelled",
     "service_started",
     "price_submitted",
     "price_confirmed",
     "price_disputed",
+
     "wallet_topup",
-    "general",
-    "booking_cancelled",
+
     "commission_invoice",
     "commission_payment_reminder",
-    "commission_account_suspended",
     "commission_payment_approved",
     "commission_payment_rejected",
+    "commission_account_suspended",
     "commission_reminder",
     "commission_overdue",
-    "commission_payment"
-];
+    "commission_payment",
 
+    "general"
+];
 
 // VALIDATE NOTIFICATION DATA
 const validateNotificationData = ({
@@ -60,16 +62,17 @@ const validateNotificationData = ({
     return true;
 };
 
-
 // VALIDATE OPTIONAL BOOKING ID
 const validateBookingId = (bookingId) => {
-    if (bookingId === undefined || bookingId === null) {
+    if (
+        bookingId === undefined ||
+        bookingId === null
+    ) {
         return true;
     }
 
     return mongoose.isValidObjectId(bookingId);
 };
-
 
 // CHECK PROVIDER BOOKING OWNERSHIP
 const isProviderBookingOwner = async (
@@ -88,7 +91,6 @@ const isProviderBookingOwner = async (
     return Boolean(booking);
 };
 
-
 // CHECK CUSTOMER BOOKING OWNERSHIP
 const isCustomerBookingOwner = async (
     customerPhone,
@@ -106,11 +108,10 @@ const isCustomerBookingOwner = async (
     return Boolean(booking);
 };
 
-
-// CREATE A PROVIDER NOTIFICATION
+// CREATE PROVIDER NOTIFICATION
 const notifyProvider = async ({
     providerId,
-    bookingId,
+    bookingId = null,
     title,
     message,
     type
@@ -134,12 +135,14 @@ const notifyProvider = async ({
             return null;
         }
 
-        // Validate notification content
-        if (!validateNotificationData({
-            title,
-            message,
-            type
-        })) {
+        // Validate notification data
+        if (
+            !validateNotificationData({
+                title,
+                message,
+                type
+            })
+        ) {
             console.error(
                 "Provider notification rejected: Invalid notification data."
             );
@@ -147,7 +150,7 @@ const notifyProvider = async ({
             return null;
         }
 
-        // Verify that the booking belongs to this provider
+        // Verify booking ownership
         const ownsBooking = await isProviderBookingOwner(
             providerId,
             bookingId
@@ -166,7 +169,7 @@ const notifyProvider = async ({
             recipientRole: "provider",
             recipientId: providerId,
             customerPhone: null,
-            booking: bookingId || null,
+            booking: bookingId,
             title: title.trim(),
             message: message.trim(),
             type
@@ -184,11 +187,10 @@ const notifyProvider = async ({
     }
 };
 
-
-// CREATE A CUSTOMER NOTIFICATION
+// CREATE CUSTOMER NOTIFICATION
 const notifyCustomer = async ({
     customerPhone,
-    bookingId,
+    bookingId = null,
     title,
     message,
     type
@@ -217,12 +219,14 @@ const notifyCustomer = async ({
             return null;
         }
 
-        // Validate notification content
-        if (!validateNotificationData({
-            title,
-            message,
-            type
-        })) {
+        // Validate notification data
+        if (
+            !validateNotificationData({
+                title,
+                message,
+                type
+            })
+        ) {
             console.error(
                 "Customer notification rejected: Invalid notification data."
             );
@@ -230,7 +234,7 @@ const notifyCustomer = async ({
             return null;
         }
 
-        // Verify that the booking belongs to this customer
+        // Verify booking ownership
         const ownsBooking = await isCustomerBookingOwner(
             normalizedPhone,
             bookingId
@@ -249,7 +253,7 @@ const notifyCustomer = async ({
             recipientRole: "customer",
             recipientId: null,
             customerPhone: normalizedPhone,
-            booking: bookingId || null,
+            booking: bookingId,
             title: title.trim(),
             message: message.trim(),
             type
@@ -266,7 +270,6 @@ const notifyCustomer = async ({
         return null;
     }
 };
-
 
 module.exports = {
     notifyProvider,

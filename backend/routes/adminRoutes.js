@@ -26,6 +26,12 @@ const {
     unblockCustomer
 } = require("../controllers/adminController");
 
+
+const {
+    getAdminReports,
+    getReportFilterOptions
+} = require("../controllers/adminReportsController");
+
 // Wallet Controllers
 const {
     getPendingTopUps,
@@ -43,7 +49,8 @@ const {
 const {
     getCommissionSummary,
     getMonthlyCommissionReport,
-    getProviderCommissionReport
+    getProviderCommissionReport,
+    getCommissionRecords
 } = require("../controllers/adminCommissionController");
 
 // Commission Payment Verification Controllers
@@ -68,6 +75,12 @@ const {
     getProviderReportStatistics
 } = require("../controllers/adminProviderReportController");
 
+// Guest Booking Controllers
+const {
+    getAllGuestBookings,
+    getGuestBookingDetails
+} = require("../controllers/adminGuestBookingController");
+
 // Admin Booking Controllers
 const {
     getAllBookings,
@@ -76,18 +89,18 @@ const {
 } = require("../controllers/adminBookingController");
 
 // ========================================
+// ADMIN AUTHENTICATION
+// ========================================
+
+router.use(protect, authorizeRoles("admin"));
+
+// ========================================
 // ADMIN BOOKING MANAGEMENT
 // ========================================
 
 router.get("/bookings/statistics", getAdminBookingStatistics);
 router.get("/bookings", getAllBookings);
 router.get("/bookings/:id", getAdminBookingDetails);
-
-// ========================================
-// ADMIN AUTHENTICATION
-// ========================================
-
-router.use(protect, authorizeRoles("admin"));
 
 // ========================================
 // ADMIN PROVIDER MANAGEMENT
@@ -166,33 +179,46 @@ router.patch("/wallet/top-ups/:id/reject", rejectTopUp);
 router.get("/commission/summary", getCommissionSummary);
 router.get("/commission/monthly", getMonthlyCommissionReport);
 router.get("/commission/providers", getProviderCommissionReport);
+router.get("/commission/records", getCommissionRecords);
 
 // ========================================
 // ADMIN COMMISSION PAYMENT VERIFICATION
 // ========================================
 
-// View pending provider payment proofs
 router.get(
     "/commission/payments/pending",
     getPendingCommissionPayments
 );
 
-// View all commission invoices with optional filters
 router.get(
     "/commission/invoices",
     getAdminCommissionInvoices
 );
 
-// Approve provider commission payment
 router.patch(
     "/commission/payments/:paymentId/approve",
     approveCommissionPayment
 );
 
-// Reject provider commission payment
 router.patch(
     "/commission/payments/:paymentId/reject",
     rejectCommissionPayment
 );
 
+
+// ADMIN REPORTS
+router.get("/reports", getAdminReports);
+router.get("/reports/filter-options", getReportFilterOptions);
 module.exports = router;
+
+
+// ========================================
+// ADMIN GUEST BOOKING MANAGEMENT
+// ========================================
+
+router.get("/guest-bookings", getAllGuestBookings);
+
+router.get(
+    "/guest-bookings/:id",
+    getGuestBookingDetails
+);

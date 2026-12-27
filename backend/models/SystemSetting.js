@@ -53,6 +53,20 @@ const systemSettingSchema = new mongoose.Schema(
             min: 1
         },
 
+        // Travel fee per kilometre (admin configurable)
+        travelFeePerKm: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        // Minimum travel fee (admin configurable)
+        minimumTravelFee: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
         updatedBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
