@@ -6,18 +6,21 @@ const notificationSchema = new mongoose.Schema(
         recipientRole: {
             type: String,
             enum: ["customer", "provider", "admin"],
-            required: true
+            required: true,
+            index: true
         },
 
         recipientId: {
             type: mongoose.Schema.Types.ObjectId,
-            default: null
+            default: null,
+            index: true
         },
 
         customerPhone: {
             type: String,
             trim: true,
-            default: null
+            default: null,
+            index: true
         },
 
         booking: {
@@ -29,13 +32,15 @@ const notificationSchema = new mongoose.Schema(
         title: {
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 120
         },
 
         message: {
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 1000
         },
 
         type: {
@@ -49,15 +54,22 @@ const notificationSchema = new mongoose.Schema(
                 "price_submitted",
                 "price_confirmed",
                 "price_disputed",
+
                 "wallet_topup",
+
                 "commission_invoice",
                 "commission_payment_reminder",
                 "commission_payment_approved",
                 "commission_payment_rejected",
                 "commission_account_suspended",
+                "commission_reminder",
+                "commission_overdue",
+                "commission_payment",
+
                 "general"
             ],
-            default: "general"
+            default: "general",
+            required: true
         },
 
         isRead: {
@@ -70,18 +82,33 @@ const notificationSchema = new mongoose.Schema(
             default: null
         }
     },
-    { timestamps: true }
+    {
+        timestamps: true
+    }
 );
 
+// Provider/Admin notification lookup
 notificationSchema.index({
+    recipientRole: 1,
     recipientId: 1,
     isRead: 1,
     createdAt: -1
 });
 
+// Customer notification lookup
 notificationSchema.index({
+    recipientRole: 1,
     customerPhone: 1,
     createdAt: -1
 });
 
-module.exports = mongoose.model("Notification", notificationSchema);
+// Booking notification lookup
+notificationSchema.index({
+    booking: 1,
+    createdAt: -1
+});
+
+module.exports = mongoose.model(
+    "Notification",
+    notificationSchema
+);

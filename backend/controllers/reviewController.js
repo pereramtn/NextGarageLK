@@ -11,24 +11,38 @@ const Provider = require("../models/Provider");
 const createReview = async (req, res) => {
     try {
         const {
-            bookingNumber,
-            rating,
-            comment
-        } = req.body;
+    bookingNumber,
+    rating,
+    comment
+} = req.body;
 
-        // Verified customer phone from JWT
-        const customerPhone = req.customer.phone;
+const customerPhone = req.customer?.phone;
 
-        // Validate booking number
-        if (
-            typeof bookingNumber !== "string" ||
-            !bookingNumber.trim()
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Booking number is required."
-            });
-        }
+if (
+    typeof customerPhone !== "string" ||
+    !customerPhone.trim()
+) {
+    return res.status(401).json({
+        success: false,
+        message: "Customer details are required."
+    });
+}
+
+if (
+    typeof bookingNumber !== "string" ||
+    !bookingNumber.trim() ||
+    bookingNumber.trim().length > 50
+) {
+    return res.status(400).json({
+        success: false,
+        message: "Please provide a valid booking number."
+    });
+}
+
+const normalizedBookingNumber =
+    bookingNumber.trim().toUpperCase();
+
+const normalizedPhone = customerPhone.trim();
 
         // Validate rating
         if (
@@ -64,10 +78,10 @@ const createReview = async (req, res) => {
 
         // Find booking belonging to authenticated customer
         const booking = await Booking.findOne({
-            bookingNumber: bookingNumber.trim().toUpperCase(),
-            customerPhone,
-            status: "completed"
-        });
+    bookingNumber: normalizedBookingNumber,
+    customerPhone: normalizedPhone,
+    status: "completed"
+});
 
         if (!booking) {
             return res.status(404).json({
@@ -102,13 +116,13 @@ const createReview = async (req, res) => {
 
         // Create review
         const review = await Review.create({
-            booking: booking._id,
-            provider: provider._id,
-            customerPhone,
-            customerName: booking.customerName,
-            rating,
-            comment: reviewComment
-        });
+    booking: booking._id,
+    provider: provider._id,
+    customerPhone: normalizedPhone,
+    customerName: booking.customerName,
+    rating,
+    comment: reviewComment
+});
 
         // Recalculate provider rating from visible reviews
         const ratingSummary = await Review.aggregate([
@@ -241,8 +255,126 @@ const getProviderReviews = async (req, res) => {
     }
 };
 
+// ========================================
+// GET LOGGED-IN PROVIDER REVIEWS
+// ========================================
+
+const getMyProviderReviews = async (req, res) => {
+    try {
+        console.log("Provider review auth:", {
+            id: req.user?.id,
+            role: req.user?.role
+        });
+
+        const providerId = req.user?.id;
+
+        if (
+            !providerId ||
+            !mongoose.Types.ObjectId.isValid(providerId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid provider ID.",
+                debug: {
+                    id: providerId || null,
+                    role: req.user?.role || null
+                }
+            });
+        }
+
+        if (req.user.role !== "provider") {
+            return res.status(403).json({
+                success: false,
+                message: "Provider access required."
+            });
+        }
+
+        const provider = await Provider.findById(providerId)
+            .select("businessName averageRating totalReviews");
+
+        if (!provider) {
+            return res.status(404).json({
+                success: false,
+                message: "Provider account not found."
+            });
+        }
+
+        const reviews = await Review.find({
+            provider: provider._id,
+            isVisible: true
+        })
+            .select("customerName rating comment createdAt booking")
+            .populate("booking", "bookingNumber")
+            .sort({ createdAt: -1 })
+            .limit(100);
+
+        return res.status(200).json({
+            success: true,
+            provider: {
+                id: provider._id,
+                businessName: provider.businessName,
+                averageRating: provider.averageRating,
+                totalReviews: provider.totalReviews
+            },
+            count: reviews.length,
+            reviews
+        });
+
+    } catch (error) {
+        console.error("Get my provider reviews error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve your reviews."
+        });
+    }
+};
+
+// ========================================
+// GET CUSTOMER'S OWN REVIEWS
+// ========================================
+
+const getMyCustomerReviews = async (req, res) => {
+    try {
+        const customerPhone = req.customer?.phone;
+
+        if (!customerPhone) {
+            return res.status(401).json({
+                success: false,
+                message: "Customer authentication required."
+            });
+        }
+
+        const reviews = await Review.find({ customerPhone })
+            .populate({
+                path: "booking",
+                select: "bookingNumber status completedAt"
+            })
+            .populate({
+                path: "provider",
+                select: "businessName averageRating totalReviews"
+            })
+            .sort({ createdAt: -1 });
+
+        return res.status(200).json({
+            success: true,
+            total: reviews.length,
+            reviews
+        });
+
+    } catch (error) {
+        console.error("Get customer reviews error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to load your reviews."
+        });
+    }
+};
 
 module.exports = {
     createReview,
-    getProviderReviews
+    getProviderReviews,
+    getMyProviderReviews,
+    getMyCustomerReviews
 };

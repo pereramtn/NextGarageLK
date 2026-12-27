@@ -6,13 +6,15 @@ const providerReportSchema = new mongoose.Schema(
         provider: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Provider",
-            required: true
+            required: true,
+            immutable: true
         },
 
         customerPhone: {
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 20
         },
 
         booking: {
@@ -76,14 +78,28 @@ const providerReportSchema = new mongoose.Schema(
     }
 );
 
+// One report per customer for each provider
 providerReportSchema.index(
-    { provider: 1, customerPhone: 1 },
-    { unique: true }
+    {
+        provider: 1,
+        customerPhone: 1
+    },
+    {
+        unique: true,
+        name: "unique_customer_provider_report"
+    }
 );
 
+// Admin report management
 providerReportSchema.index({
     status: 1,
     createdAt: -1
+});
+
+// Provider report statistics
+providerReportSchema.index({
+    provider: 1,
+    status: 1
 });
 
 module.exports =

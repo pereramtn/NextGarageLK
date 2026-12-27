@@ -43,11 +43,25 @@ const bookingCommissionSchema = new mongoose.Schema(
             min: 0
         },
 
+        // Payment tracking
+        paidAmount: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        outstandingAmount: {
+            type: Number,
+            required: true,
+            min: 0
+        },
+
         status: {
             type: String,
             enum: [
                 "unbilled",
                 "invoiced",
+                "partially_paid",
                 "paid",
                 "disputed",
                 "cancelled"
@@ -76,19 +90,16 @@ const bookingCommissionSchema = new mongoose.Schema(
     }
 );
 
-
 bookingCommissionSchema.index({
     provider: 1,
     status: 1,
     confirmedAt: 1
 });
 
-
 bookingCommissionSchema.index({
     invoice: 1,
     status: 1
 });
-
 
 module.exports = mongoose.model(
     "BookingCommission",

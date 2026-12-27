@@ -4,26 +4,27 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 
+// =========================================
+// UPLOAD DIRECTORIES
+// =========================================
+
 const uploadDir = path.join(__dirname, "../uploads");
 
-// Create uploads folder if it does not exist
-if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir, { recursive: true });
-}
+const receiptDir = path.join(
+    uploadDir,
+    "booking-receipts"
+);
 
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, uploadDir);
-    },
-
-    filename: (req, file, cb) => {
-        const uniqueName =
-            crypto.randomUUID() +
-            path.extname(file.originalname).toLowerCase();
-
-        cb(null, uniqueName);
+// Create required directories
+[uploadDir, receiptDir].forEach((dir) => {
+    if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
     }
 });
+
+// =========================================
+// ALLOWED FILE TYPES
+// =========================================
 
 const allowedTypes = {
     "image/jpeg": [".jpg", ".jpeg"],
@@ -31,8 +32,15 @@ const allowedTypes = {
     "application/pdf": [".pdf"]
 };
 
+// =========================================
+// FILE VALIDATION
+// =========================================
+
 const fileFilter = (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
+    const extension = path
+        .extname(file.originalname)
+        .toLowerCase();
+
     const allowedExtensions = allowedTypes[file.mimetype];
 
     if (
@@ -40,14 +48,41 @@ const fileFilter = (req, file, cb) => {
         !allowedExtensions.includes(extension)
     ) {
         return cb(
-            new Error("Only valid JPG, PNG and PDF files are allowed.")
+            new Error(
+                "Only valid JPG, PNG and PDF files are allowed."
+            )
         );
     }
 
     cb(null, true);
 };
 
-// Existing uploads: business documents and other files
+// =========================================
+// GENERATE UNIQUE FILENAME
+// =========================================
+
+const generateFilename = (file) => {
+    return (
+        crypto.randomUUID() +
+        path.extname(file.originalname).toLowerCase()
+    );
+};
+
+// =========================================
+// GENERAL UPLOAD STORAGE
+// =========================================
+
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        cb(null, uploadDir);
+    },
+
+    filename: (req, file, cb) => {
+        cb(null, generateFilename(file));
+    }
+});
+
+// General uploads: Business documents and other files
 const upload = multer({
     storage,
     fileFilter,
@@ -57,7 +92,10 @@ const upload = multer({
     }
 });
 
-// Commission payment proof: one file only
+// =========================================
+// COMMISSION PAYMENT PROOF UPLOAD
+// =========================================
+
 const paymentProofUpload = multer({
     storage,
     fileFilter,
@@ -67,5 +105,36 @@ const paymentProofUpload = multer({
     }
 });
 
+// =========================================
+// BOOKING RECEIPT STORAGE
+// =========================================
+
+const receiptStorage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        cb(null, receiptDir);
+    },
+
+    filename: (req, file, cb) => {
+        cb(null, generateFilename(file));
+    }
+});
+
+// Booking receipt upload: One file only
+const receiptUpload = multer({
+    storage: receiptStorage,
+    fileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 1
+    }
+});
+
+// =========================================
+// EXPORTS
+// =========================================
+
 module.exports = upload;
+
 module.exports.paymentProofUpload = paymentProofUpload;
+
+module.exports.receiptUpload = receiptUpload;
