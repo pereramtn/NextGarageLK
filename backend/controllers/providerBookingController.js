@@ -3,26 +3,38 @@ const mongoose = require("mongoose");
 
 const Booking = require("../models/Booking");
 const Provider = require("../models/Provider");
+const SystemSetting = require("../models/SystemSetting");
 
-const {
-    notifyCustomer
-} = require("../services/notificationService");
+const fs = require("fs");
+const path = require("path");
 
-
-// =====================================
-// VALIDATE MONGODB OBJECTID
-// =====================================
-
-const isValidId = (id) => {
-    return (
-        typeof id === "string" &&
-        mongoose.isValidObjectId(id)
-    );
-};
-
+const { notifyCustomer } = require("../services/notificationService");
+const { getRoadDistance } = require("../services/routeDistanceService");
 
 // =====================================
-// SAFELY SEND CUSTOMER NOTIFICATIONS
+// COMMON HELPERS
+// =====================================
+
+const isValidId = (id) =>
+    typeof id === "string" && mongoose.isValidObjectId(id);
+
+const roundMoney = (value) =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+
+const isValidCoordinate = (value, min, max) =>
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max;
+
+const validateCoordinates = (coordinates) =>
+    Array.isArray(coordinates) &&
+    coordinates.length === 2 &&
+    isValidCoordinate(coordinates[0], -180, 180) &&
+    isValidCoordinate(coordinates[1], -90, 90);
+
+// =====================================
+// CUSTOMER NOTIFICATION
 // =====================================
 
 const sendCustomerNotification = async (data) => {
@@ -34,15 +46,11 @@ const sendCustomerNotification = async (data) => {
 };
 
 // =====================================
-// CHECK PROVIDER ACCOUNT APPROVAL
+// PROVIDER APPROVAL
 // =====================================
 
-// Provider must be approved, verified,
-// not blocked, and not suspended.
-// OTP verification is NOT required.
-
-const getApprovedProvider = async (providerId) => {
-    return Provider.findOne({
+const getApprovedProvider = async (providerId) =>
+    Provider.findOne({
         _id: providerId,
         verificationStatus: "approved",
         documentStatus: "approved",
@@ -50,18 +58,10 @@ const getApprovedProvider = async (providerId) => {
         adminAccessStatus: { $ne: "suspended" },
         isBlocked: { $ne: true },
         commissionSuspended: { $ne: true }
-    }).select("_id isActive");
-};
+    }).select("_id isActive location");
 
-
-// =====================================
-// CHECK PROVIDER ELIGIBILITY FOR NEW BOOKINGS
-// =====================================
-
-// Provider must also be online to accept new bookings.
-
-const getEligibleProvider = async (providerId) => {
-    return Provider.findOne({
+const getEligibleProvider = async (providerId) =>
+    Provider.findOne({
         _id: providerId,
         verificationStatus: "approved",
         documentStatus: "approved",
@@ -70,11 +70,13 @@ const getEligibleProvider = async (providerId) => {
         adminAccessStatus: { $ne: "suspended" },
         isBlocked: { $ne: true },
         commissionSuspended: { $ne: true }
-    }).select("_id isActive");
-};
+    }).select("_id isActive location");
+
+const checkProviderApproval = async (providerId) =>
+    getApprovedProvider(providerId);
 
 // =====================================
-// VALIDATE OPTIONAL SEARCH FILTERS
+// SEARCH FILTER HELPERS
 // =====================================
 
 const validateOptionalQueryString = (
@@ -83,10 +85,7 @@ const validateOptionalQueryString = (
     maxLength
 ) => {
     if (value === undefined) {
-        return {
-            valid: true,
-            value: null
-        };
+        return { valid: true, value: null };
     }
 
     if (
@@ -106,21 +105,12 @@ const validateOptionalQueryString = (
     };
 };
 
+const escapeRegex = (value) =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // =====================================
-// ESCAPE REGEX SPECIAL CHARACTERS
+// SRI LANKA DATE HELPERS
 // =====================================
-
-const escapeRegex = (value) => {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-};
-
-
-// =====================================
-// PARSE DATE AS SRI LANKA LOCAL DATE
-// =====================================
-
-// Sri Lanka timezone: UTC +05:30
 
 const parseSriLankaDate = (value) => {
     if (
@@ -145,43 +135,26 @@ const parseSriLankaDate = (value) => {
         return null;
     }
 
-    const sriLankaOffsetMinutes = 330;
-
     return new Date(
-        dateCheck.getTime() -
-        sriLankaOffsetMinutes * 60 * 1000
+        dateCheck.getTime() - 330 * 60 * 1000
     );
 };
 
+const getNextSriLankaDate = (date) =>
+    new Date(date.getTime() + 24 * 60 * 60 * 1000);
 
 // =====================================
-// GET NEXT SRI LANKA LOCAL DAY
+// SOCKET.IO HELPERS
 // =====================================
 
-const getNextSriLankaDate = (date) => {
-    return new Date(
-        date.getTime() + 24 * 60 * 60 * 1000
-    );
-};
+const getSocketIO = (req) => req.app.get("io");
 
-
-// =====================================
-// CHECK PROVIDER ACCESS
-// =====================================
-
-const checkProviderApproval = async (providerId) => {
-    const provider = await getApprovedProvider(providerId);
-
-    return provider;
-};
-
+const getBookingRoom = (bookingId) =>
+    `booking:${bookingId}`;
 
 // =====================================
 // GET PROVIDER BOOKINGS
 // =====================================
-
-// Only approved, verified, non-blocked and
-// non-suspended providers can access booking data.
 
 const getProviderBookings = async (req, res) => {
     try {
@@ -209,9 +182,6 @@ const getProviderBookings = async (req, res) => {
             provider: provider._id
         };
 
-
-        // VALIDATE BOOKING STATUS
-
         const validStatuses = [
             "pending",
             "accepted",
@@ -236,9 +206,6 @@ const getProviderBookings = async (req, res) => {
 
             filter.status = status;
         }
-
-
-        // VALIDATE SEARCH
 
         const searchValidation = validateOptionalQueryString(
             search,
@@ -280,9 +247,6 @@ const getProviderBookings = async (req, res) => {
             ];
         }
 
-
-        // VALIDATE VEHICLE TYPE
-
         const vehicleValidation = validateOptionalQueryString(
             vehicleType,
             "vehicle type",
@@ -302,9 +266,6 @@ const getProviderBookings = async (req, res) => {
                 $options: "i"
             };
         }
-
-
-        // VALIDATE DATE FILTERS
 
         if (
             startDate !== undefined ||
@@ -352,9 +313,6 @@ const getProviderBookings = async (req, res) => {
             filter.createdAt = dateFilter;
         }
 
-
-        // VALIDATE PAGINATION
-
         if (
             typeof page !== "string" ||
             typeof limit !== "string"
@@ -367,7 +325,6 @@ const getProviderBookings = async (req, res) => {
 
         const currentPage = Number(page);
         const pageSize = Number(limit);
-
         const skip = (currentPage - 1) * pageSize;
 
         if (
@@ -384,9 +341,6 @@ const getProviderBookings = async (req, res) => {
             });
         }
 
-
-        // VALIDATE SORTING
-
         if (
             typeof sort !== "string" ||
             !["newest", "oldest"].includes(sort)
@@ -396,9 +350,6 @@ const getProviderBookings = async (req, res) => {
                 message: "Sort must be newest or oldest."
             });
         }
-
-
-        // FETCH BOOKINGS
 
         const totalBookings = await Booking.countDocuments(filter);
 
@@ -417,27 +368,20 @@ const getProviderBookings = async (req, res) => {
         return res.status(200).json({
             success: true,
             count: bookings.length,
-
             pagination: {
                 currentPage,
                 pageSize,
                 totalBookings,
                 totalPages: Math.ceil(totalBookings / pageSize),
-
                 hasNextPage: currentPage * pageSize < totalBookings,
                 hasPreviousPage: currentPage > 1,
-
                 nextPage:
                     currentPage * pageSize < totalBookings
                         ? currentPage + 1
                         : null,
-
                 previousPage:
-                    currentPage > 1
-                        ? currentPage - 1
-                        : null
+                    currentPage > 1 ? currentPage - 1 : null
             },
-
             filters: {
                 status: status || "all",
                 search: searchValidation.value || "",
@@ -446,7 +390,6 @@ const getProviderBookings = async (req, res) => {
                 endDate: endDate || null,
                 sort
             },
-
             bookings
         });
 
@@ -459,7 +402,6 @@ const getProviderBookings = async (req, res) => {
         });
     }
 };
-
 
 // =====================================
 // GET INDIVIDUAL BOOKING DETAILS
@@ -476,9 +418,7 @@ const getProviderBookingDetails = async (req, res) => {
             });
         }
 
-        const { id } = req.params;
-
-        if (!isValidId(id)) {
+        if (!isValidId(req.params.id)) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid booking ID."
@@ -486,7 +426,7 @@ const getProviderBookingDetails = async (req, res) => {
         }
 
         const booking = await Booking.findOne({
-            _id: id,
+            _id: req.params.id,
             provider: provider._id
         })
             .populate(
@@ -519,7 +459,6 @@ const getProviderBookingDetails = async (req, res) => {
         });
     }
 };
-
 
 // =====================================
 // GET PROVIDER BOOKING STATISTICS
@@ -591,12 +530,9 @@ const getProviderBookingStatistics = async (req, res) => {
     }
 };
 
-
 // =====================================
-// ACCEPT A NEW BOOKING
+// ACCEPT BOOKING + ASSIGN EMPLOYEE
 // =====================================
-
-// Provider must be APPROVED and ONLINE.
 
 const acceptBooking = async (req, res) => {
     try {
@@ -616,6 +552,36 @@ const acceptBooking = async (req, res) => {
             });
         }
 
+        const {
+            employeeName,
+            employeeContactNumber
+        } = req.body;
+
+        if (
+            typeof employeeName !== "string" ||
+            employeeName.trim().length < 2 ||
+            employeeName.trim().length > 100
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid employee name."
+            });
+        }
+
+        if (
+            typeof employeeContactNumber !== "string" ||
+            !/^[+]?[\d\s()-]{7,20}$/.test(
+                employeeContactNumber.trim()
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid employee contact number."
+            });
+        }
+
+        const now = new Date();
+
         const booking = await Booking.findOneAndUpdate(
             {
                 _id: req.params.id,
@@ -625,7 +591,12 @@ const acceptBooking = async (req, res) => {
             {
                 $set: {
                     status: "accepted",
-                    providerResponseAt: new Date()
+                    providerResponseAt: now,
+                    assignedEmployee: {
+                        name: employeeName.trim(),
+                        contactNumber: employeeContactNumber.trim(),
+                        assignedAt: now
+                    }
                 }
             },
             {
@@ -637,11 +608,9 @@ const acceptBooking = async (req, res) => {
         if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: "Booking not found, already processed, or cancelled by the customer."
+                message: "Booking not found, already processed, or cancelled."
             });
         }
-
-        // Confirm provider is still approved and online.
 
         const stillEligible = await getEligibleProvider(req.user.id);
 
@@ -655,7 +624,12 @@ const acceptBooking = async (req, res) => {
                 {
                     $set: {
                         status: "pending",
-                        providerResponseAt: null
+                        providerResponseAt: null,
+                        assignedEmployee: {
+                            name: "",
+                            contactNumber: "",
+                            assignedAt: null
+                        }
                     }
                 }
             );
@@ -670,13 +644,16 @@ const acceptBooking = async (req, res) => {
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
             title: "Booking Accepted",
-            message: "Your booking has been accepted by the service provider.",
+            message:
+                `Your booking has been accepted. ` +
+                `Assigned employee: ${employeeName.trim()}. ` +
+                `Contact: ${employeeContactNumber.trim()}.`,
             type: "booking_accepted"
         });
 
         return res.status(200).json({
             success: true,
-            message: "Booking accepted successfully.",
+            message: "Booking accepted and employee assigned successfully.",
             booking
         });
 
@@ -690,13 +667,9 @@ const acceptBooking = async (req, res) => {
     }
 };
 
-
 // =====================================
-// REJECT A PENDING BOOKING
+// REJECT BOOKING
 // =====================================
-
-// Approved provider can reject a booking even when offline.
-// Suspended and blocked providers cannot reject bookings.
 
 const rejectBooking = async (req, res) => {
     try {
@@ -727,7 +700,7 @@ const rejectBooking = async (req, res) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Rejection reason must be text and cannot exceed 500 characters."
+                message: "Rejection reason cannot exceed 500 characters."
             });
         }
 
@@ -785,14 +758,9 @@ const rejectBooking = async (req, res) => {
     }
 };
 
-
 // =====================================
-// START SERVICE
+// START SERVICE + ACTIVATE TRACKING
 // =====================================
-
-// Approved provider can start an accepted booking
-// even after switching to OFFLINE.
-// Provider must not be blocked or suspended.
 
 const startService = async (req, res) => {
     try {
@@ -812,16 +780,25 @@ const startService = async (req, res) => {
             });
         }
 
+        const now = new Date();
+
         const booking = await Booking.findOneAndUpdate(
             {
                 _id: req.params.id,
                 provider: provider._id,
-                status: "accepted"
+                status: "accepted",
+                "assignedEmployee.name": { $exists: true, $ne: "" },
+                "assignedEmployee.contactNumber": { $exists: true, $ne: "" }
             },
             {
                 $set: {
                     status: "in_progress",
-                    serviceStartedAt: new Date()
+                    serviceStartedAt: now,
+                    jobStage: "travelling",
+                    "employeeTracking.isActive": true,
+                    "employeeTracking.startedAt": now,
+                    "employeeTracking.lastUpdatedAt": now,
+                    "employeeTracking.stoppedAt": null
                 }
             },
             {
@@ -833,21 +810,26 @@ const startService = async (req, res) => {
         if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: "Accepted booking not found, already started, or cancelled."
+                message: "Accepted booking with an assigned employee was not found."
             });
         }
+
+        const employeeName = booking.assignedEmployee.name;
+        const employeeContact = booking.assignedEmployee.contactNumber;
 
         await sendCustomerNotification({
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
             title: "Service Started",
-            message: "The service provider has started working on your vehicle.",
+            message:
+                `Your service has started. Employee: ${employeeName}. ` +
+                `Contact: ${employeeContact}. You can now track the employee's location.`,
             type: "service_started"
         });
 
         return res.status(200).json({
             success: true,
-            message: "Service started successfully.",
+            message: "Service started and employee tracking activated.",
             booking
         });
 
@@ -861,16 +843,112 @@ const startService = async (req, res) => {
     }
 };
 
+// =====================================
+// UPDATE EMPLOYEE LIVE GPS LOCATION
+// =====================================
+
+const updateEmployeeLocation = async (req, res) => {
+    try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
+        const { longitude, latitude } = req.body;
+
+        if (
+            !isValidCoordinate(longitude, -180, 180) ||
+            !isValidCoordinate(latitude, -90, 90)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid longitude and latitude are required."
+            });
+        }
+
+        const provider = await getApprovedProvider(req.user.id);
+
+        if (!provider) {
+            return res.status(403).json({
+                success: false,
+                message: "Your provider account is restricted."
+            });
+        }
+
+        const now = new Date();
+
+        const booking = await Booking.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                provider: provider._id,
+                status: "in_progress",
+                "employeeTracking.isActive": true
+            },
+            {
+                $set: {
+                    "employeeTracking.location": {
+                        type: "Point",
+                        coordinates: [longitude, latitude]
+                    },
+                    "employeeTracking.lastUpdatedAt": now
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: "Active tracking booking not found."
+            });
+        }
+
+        const locationData = {
+            bookingId: booking._id.toString(),
+            longitude,
+            latitude,
+            lastUpdatedAt: now
+        };
+
+        // Send live GPS update to the booking room.
+        // Customer room joining must be authenticated separately.
+
+        const io = getSocketIO(req);
+
+        if (io) {
+            io.to(getBookingRoom(booking._id)).emit(
+                "employee:location",
+                locationData
+            );
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Employee location updated.",
+            location: booking.employeeTracking.location,
+            lastUpdatedAt: booking.employeeTracking.lastUpdatedAt
+        });
+
+    } catch (error) {
+        console.error("Update employee location error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to update employee location."
+        });
+    }
+};
 
 // =====================================
-// SUBMIT FINAL SERVICE PRICE
+// FINISH JOB
 // =====================================
 
-// Approved provider can submit the price for an
-// in-progress booking even when offline.
-// Suspended and blocked providers cannot submit.
-
-const submitFinalPrice = async (req, res) => {
+const finishService = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) {
             return res.status(400).json({
@@ -884,20 +962,7 @@ const submitFinalPrice = async (req, res) => {
         if (!provider) {
             return res.status(403).json({
                 success: false,
-                message: "Your provider account is not eligible to submit the final price."
-            });
-        }
-
-        const { finalPrice } = req.body;
-
-        if (
-            typeof finalPrice !== "number" ||
-            !Number.isFinite(finalPrice) ||
-            finalPrice < 0
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide a valid final price as a number (zero or greater)."
+                message: "Your provider account is not eligible to finish this service."
             });
         }
 
@@ -908,15 +973,14 @@ const submitFinalPrice = async (req, res) => {
                 _id: req.params.id,
                 provider: provider._id,
                 status: "in_progress",
-                finalPrice: null,
-                priceSubmittedAt: null
+                jobStage: { $ne: "finished" }
             },
             {
                 $set: {
-                    status: "awaiting_price_confirmation",
-                    finalPrice,
-                    priceSubmittedAt: now,
-                    serviceFinishedAt: now
+                    jobStage: "finished",
+                    serviceFinishedAt: now,
+                    "employeeTracking.isActive": false,
+                    "employeeTracking.stoppedAt": now
                 }
             },
             {
@@ -928,34 +992,419 @@ const submitFinalPrice = async (req, res) => {
         if (!booking) {
             return res.status(404).json({
                 success: false,
-                message: "In-progress booking not found or final price already submitted."
+                message: "Active booking not found or job already finished."
             });
         }
+
+        const io = getSocketIO(req);
+
+        if (io) {
+            io.to(getBookingRoom(booking._id)).emit(
+                "employee:tracking_stopped",
+                {
+                    bookingId: booking._id.toString(),
+                    stoppedAt: now
+                }
+            );
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Job finished. You can now prepare the final bill.",
+            booking
+        });
+
+    } catch (error) {
+        console.error("Finish service error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to finish service."
+        });
+    }
+};
+
+// =====================================
+// SUBMIT FINAL BILL
+// =====================================
+
+// Backend calculates:
+// Garage -> Customer OSRM road distance
+// Travel fee = distance x admin rate
+// Minimum travel fee is applied.
+//
+// Client cannot control distance, travel fee,
+// rate, subtotal or total.
+
+// =====================================
+// SUBMIT / RESUBMIT FINAL BILL
+// =====================================
+
+const submitFinalPrice = async (req, res) => {
+    let receiptSaved = false;
+
+    try {
+        if (!isValidId(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking ID."
+            });
+        }
+
+        const provider = await getApprovedProvider(req.user.id);
+
+        if (!provider) {
+            return res.status(403).json({
+                success: false,
+                message: "Your provider account is not eligible to submit the final bill."
+            });
+        }
+
+        // RECEIPT IS REQUIRED
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: "Please upload the bill receipt."
+            });
+        }
+
+        // MULTIPART FORM DATA VALUES ARE STRINGS
+        const parseAmount = (value) => {
+            if (
+                value === undefined ||
+                value === null ||
+                String(value).trim() === ""
+            ) {
+                return null;
+            }
+
+            const number = Number(value);
+
+            return Number.isFinite(number) ? number : null;
+        };
+
+        const garageFee = parseAmount(req.body.garageFee);
+        const discount =
+            req.body.discount === undefined ||
+            String(req.body.discount).trim() === ""
+                ? 0
+                : parseAmount(req.body.discount);
+
+        if (garageFee === null || garageFee < 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid garage fee."
+            });
+        }
+
+        if (discount === null || discount < 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid discount."
+            });
+        }
+
+        const paymentMethod = req.body.paymentMethod;
+        const paymentMethodOther =
+            typeof req.body.paymentMethodOther === "string"
+                ? req.body.paymentMethodOther.trim()
+                : "";
+
+        const validPaymentMethods = [
+            "cash",
+            "bank_transfer",
+            "card",
+            "other"
+        ];
+
+        if (!validPaymentMethods.includes(paymentMethod)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please select a valid payment method."
+            });
+        }
+
+        if (paymentMethodOther.length > 100) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid other payment method."
+            });
+        }
+
+        if (
+            paymentMethod === "other" &&
+            !paymentMethodOther
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please specify the payment method."
+            });
+        }
+
+        // CHECK FINISHED BOOKING
+        // Allow both first submission and disputed bill resubmission.
+
+        const existingBooking = await Booking.findOne({
+            _id: req.params.id,
+            provider: provider._id,
+            status: {
+                $in: ["in_progress", "price_disputed"]
+            },
+            jobStage: "finished"
+        });
+
+        if (!existingBooking) {
+            return res.status(404).json({
+                success: false,
+                message: "Finished booking not found or bill cannot be submitted."
+            });
+        }
+
+        // PROVIDER GARAGE -> CUSTOMER LOCATION
+
+        const garageCoordinates =
+            provider.location?.coordinates;
+
+        const customerCoordinates =
+            existingBooking.customerLocation?.coordinates;
+
+        if (
+            !validateCoordinates(garageCoordinates) ||
+            !validateCoordinates(customerCoordinates)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Garage or customer location is invalid. Unable to calculate travel fee."
+            });
+        }
+
+        // GET ADMIN TRAVEL FEE SETTINGS
+
+        const settings = await SystemSetting.findOne({
+            settingKey: "global"
+        });
+
+        if (!settings) {
+            return res.status(500).json({
+                success: false,
+                message: "Travel fee settings have not been configured."
+            });
+        }
+
+        const ratePerKm = Number(settings.travelFeePerKm);
+        const minimumTravelFee = Number(settings.minimumTravelFee);
+
+        if (
+            !Number.isFinite(ratePerKm) ||
+            ratePerKm < 0 ||
+            !Number.isFinite(minimumTravelFee) ||
+            minimumTravelFee < 0
+        ) {
+            return res.status(500).json({
+                success: false,
+                message: "Invalid travel fee configuration."
+            });
+        }
+
+        // GET ROAD DISTANCE
+
+        let route;
+
+        try {
+            route = await getRoadDistance(
+                garageCoordinates,
+                customerCoordinates
+            );
+        } catch (distanceError) {
+            console.error(
+                "Road distance calculation error:",
+                distanceError
+            );
+
+            return res.status(503).json({
+                success: false,
+                message: "Unable to calculate road distance. Please try again later."
+            });
+        }
+
+        const exactDistanceKm = route.distanceKm;
+
+        if (
+            !Number.isFinite(exactDistanceKm) ||
+            exactDistanceKm < 0
+        ) {
+            return res.status(503).json({
+                success: false,
+                message: "Invalid road distance returned by routing service."
+            });
+        }
+
+        const distanceKm = roundMoney(exactDistanceKm);
+
+        // BACKEND CALCULATES TRAVEL FEE
+        const calculatedTravelFee = roundMoney(
+            exactDistanceKm * ratePerKm
+        );
+
+        const travelFee = roundMoney(
+            Math.max(
+                minimumTravelFee,
+                calculatedTravelFee
+            )
+        );
+
+        // CALCULATE FINAL BILL
+
+        const safeGarageFee = roundMoney(garageFee);
+        const safeDiscount = roundMoney(discount);
+
+        const subtotal = roundMoney(
+            travelFee + safeGarageFee
+        );
+
+        if (safeDiscount > subtotal) {
+            return res.status(400).json({
+                success: false,
+                message: "Discount cannot be greater than the subtotal."
+            });
+        }
+
+        const total = roundMoney(
+            subtotal - safeDiscount
+        );
+
+        // SAVE LOCAL RECEIPT PATH
+        const billImageUrl =
+            `/uploads/booking-receipts/${req.file.filename}`;
+
+        const now = new Date();
+
+        // ATOMIC SUBMISSION
+        // This also allows a provider to resubmit a disputed bill.
+
+        const booking = await Booking.findOneAndUpdate(
+            {
+                _id: existingBooking._id,
+                provider: provider._id,
+                status: {
+                    $in: ["in_progress", "price_disputed"]
+                },
+                jobStage: "finished",
+                $or: [
+                    {
+                        status: "price_disputed"
+                    },
+                    {
+                        status: "in_progress",
+                        finalPrice: null,
+                        priceSubmittedAt: null
+                    }
+                ]
+            },
+            {
+                $set: {
+                    status: "awaiting_price_confirmation",
+                    finalPrice: total,
+                    priceSubmittedAt: now,
+
+                    priceDisputeReason: "",
+                    priceDisputedAt: null,
+
+                    billing: {
+                        distanceKm,
+                        ratePerKm,
+                        travelFee,
+                        garageFee: safeGarageFee,
+                        discount: safeDiscount,
+                        subtotal,
+                        total,
+                        billImageUrl,
+                        paymentMethod,
+                        paymentMethodOther:
+                            paymentMethod === "other"
+                                ? paymentMethodOther
+                                : ""
+                    }
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!booking) {
+            return res.status(409).json({
+                success: false,
+                message: "Booking status changed or bill was already submitted."
+            });
+        }
+
+        receiptSaved = true;
+
+        // NOTIFY CUSTOMER
 
         await sendCustomerNotification({
             customerPhone: booking.customerPhone,
             bookingId: booking._id,
-            title: "Final Price Submitted",
-            message: `The service provider submitted a final price of Rs. ${finalPrice}. Please review and confirm the price.`,
+            title: "Final Bill Submitted",
+            message:
+                `Your final bill is ready. ` +
+                `Road distance: ${distanceKm.toFixed(2)} km. ` +
+                `Travel fee: Rs. ${travelFee.toFixed(2)}. ` +
+                `Garage fee: Rs. ${safeGarageFee.toFixed(2)}. ` +
+                `Discount: Rs. ${safeDiscount.toFixed(2)}. ` +
+                `Total: Rs. ${total.toFixed(2)}. ` +
+                `Please review and confirm the bill.`,
             type: "price_submitted"
         });
 
         return res.status(200).json({
             success: true,
-            message: "Final price submitted. Waiting for customer confirmation.",
-            booking
+            message: "Final bill submitted successfully. Waiting for customer confirmation.",
+            booking,
+            bill: {
+                distanceKm,
+                durationMinutes: route.durationMinutes,
+                ratePerKm,
+                travelFee,
+                garageFee: safeGarageFee,
+                discount: safeDiscount,
+                subtotal,
+                total,
+                billImageUrl,
+                paymentMethod,
+                paymentMethodOther:
+                    paymentMethod === "other"
+                        ? paymentMethodOther
+                        : ""
+            }
         });
 
     } catch (error) {
-        console.error("Submit final price error:", error);
+        console.error("Submit final bill error:", error);
 
         return res.status(500).json({
             success: false,
-            message: "Unable to submit final service price."
+            message: "Unable to submit final bill."
         });
+
+    } finally {
+        // DELETE UPLOADED FILE IF BILL SUBMISSION FAILED
+        if (!receiptSaved && req.file?.path) {
+            try {
+                await fs.promises.unlink(req.file.path);
+            } catch (cleanupError) {
+                if (cleanupError.code !== "ENOENT") {
+                    console.error(
+                        "Receipt cleanup error:",
+                        cleanupError
+                    );
+                }
+            }
+        }
     }
 };
-
 
 // =====================================
 // EXPORT CONTROLLERS
@@ -968,5 +1417,7 @@ module.exports = {
     acceptBooking,
     rejectBooking,
     startService,
+    updateEmployeeLocation,
+    finishService,
     submitFinalPrice
 };

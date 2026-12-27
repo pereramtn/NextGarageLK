@@ -10,6 +10,7 @@ exports.submitBusinessDetails = async (req, res) => {
         const {
             businessName,
             businessAddress,
+            businessCity,
             businessDescription,
             longitude,
             latitude,
@@ -85,6 +86,18 @@ exports.submitBusinessDetails = async (req, res) => {
             });
         }
 
+        // Validate business city
+        if (
+            typeof businessCity !== "string" ||
+            !businessCity.trim() ||
+            businessCity.trim().length > 100
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid business city."
+            });
+        }
+
         // Validate GPS coordinates
         const lng = Number(longitude);
         const lat = Number(latitude);
@@ -127,7 +140,7 @@ exports.submitBusinessDetails = async (req, res) => {
             });
         }
 
-        // Validate vehicle types before updating provider
+        // Validate vehicle types
         let parsedVehicleTypes = [];
 
         if (vehicleTypes !== undefined) {
@@ -170,6 +183,7 @@ exports.submitBusinessDetails = async (req, res) => {
         // Save business information
         provider.businessName = businessName.trim();
         provider.businessAddress = businessAddress.trim();
+        provider.businessCity = businessCity.trim();
 
         provider.businessDescription =
             typeof businessDescription === "string"
@@ -215,6 +229,8 @@ exports.submitBusinessDetails = async (req, res) => {
                 id: provider._id,
                 name: provider.name,
                 businessName: provider.businessName,
+                businessAddress: provider.businessAddress,
+                businessCity: provider.businessCity,
                 businessDetailsStatus: provider.businessDetailsStatus,
                 documentStatus: provider.documentStatus,
                 verificationStatus: provider.verificationStatus,
@@ -273,8 +289,7 @@ exports.updateAvailability = async (req, res) => {
             });
         }
 
-        // Approval is required before becoming active.
-        // Phone OTP verification is not required.
+        // Approval is required before becoming active
         if (
             isActive &&
             (
@@ -321,7 +336,7 @@ exports.getProviderStatus = async (req, res) => {
     try {
         const provider = await Provider.findById(req.user.id)
             .select(
-                "name businessName businessAddress businessDescription businessDetailsStatus vehicleTypes isActive adminAccessStatus isBlocked isVerified verificationStatus documentStatus suspensionReason rejectionReason averageRating totalReviews"
+                "name email phone businessName businessAddress businessCity businessDescription businessDetailsStatus vehicleTypes isActive adminAccessStatus isBlocked isVerified verificationStatus documentStatus suspensionReason rejectionReason averageRating totalReviews"
             );
 
         if (!provider) {

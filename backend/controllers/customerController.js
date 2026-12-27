@@ -1,17 +1,12 @@
 
 const Provider = require("../models/Provider");
-const SystemSetting = require("../models/SystemSetting");
-
 
 // ESCAPE REGEX
-
 const escapeRegex = (value) => {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
 
-
 // VALIDATE OPTIONAL QUERY STRING
-
 const validateOptionalString = (value, fieldName, maxLength) => {
     if (value === undefined) {
         return {
@@ -37,15 +32,13 @@ const validateOptionalString = (value, fieldName, maxLength) => {
     };
 };
 
-
 // SEARCH NEARBY PROVIDERS
-
 const searchNearbyProviders = async (req, res) => {
     try {
         const {
             longitude,
             latitude,
-            maxDistanceKm = "50",
+            maxDistanceKm = "10",
             sort = "nearest",
             vehicleType,
             serviceCategory,
@@ -53,9 +46,7 @@ const searchNearbyProviders = async (req, res) => {
             limit = "10"
         } = req.query;
 
-
         // 1. VALIDATE COORDINATES
-
         if (
             typeof longitude !== "string" ||
             typeof latitude !== "string" ||
@@ -85,9 +76,7 @@ const searchNearbyProviders = async (req, res) => {
             });
         }
 
-
-        // 2. VALIDATE MAXIMUM DISTANCE
-
+        // 2. VALIDATE DISTANCE (MAXIMUM 10 KM)
         if (typeof maxDistanceKm !== "string") {
             return res.status(400).json({
                 success: false,
@@ -100,17 +89,15 @@ const searchNearbyProviders = async (req, res) => {
         if (
             !Number.isFinite(distance) ||
             distance <= 0 ||
-            distance > 500
+            distance > 10
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Maximum distance must be between 0 and 500 km."
+                message: "Maximum distance must be between 0 and 10 km."
             });
         }
 
-
         // 3. VALIDATE PAGINATION
-
         if (
             typeof page !== "string" ||
             typeof limit !== "string"
@@ -134,26 +121,22 @@ const searchNearbyProviders = async (req, res) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid distance or pagination values."
+                message: "Invalid pagination values."
             });
         }
 
-
         // 4. VALIDATE SORTING
-
         if (
             typeof sort !== "string" ||
             !["nearest", "topRated", "az"].includes(sort)
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid sort option. Use nearest, topRated or az."
+                message: "Invalid sort option."
             });
         }
 
-
         // 5. VALIDATE OPTIONAL FILTERS
-
         const vehicleValidation = validateOptionalString(
             vehicleType,
             "vehicle type",
@@ -183,61 +166,22 @@ const searchNearbyProviders = async (req, res) => {
         const safeVehicleType = vehicleValidation.value;
         const safeServiceCategory = categoryValidation.value;
 
-
-        // 6. GET GLOBAL WALLET SETTINGS
-
-        const settings = await SystemSetting.findOne({
-            settingKey: "global"
-        })
-            .select("minimumWalletBalance")
-            .lean();
-
-        if (!settings) {
-            return res.status(500).json({
-                success: false,
-                message: "Wallet settings have not been initialized. Please contact the administrator."
-            });
-        }
-
-        const minimumWalletBalance =
-            Number(settings.minimumWalletBalance);
-
-        if (
-            !Number.isFinite(minimumWalletBalance) ||
-            minimumWalletBalance < 0
-        ) {
-            return res.status(500).json({
-                success: false,
-                message: "Invalid wallet settings configuration."
-            });
-        }
-
-
-        // 7. PROVIDER ELIGIBILITY FILTER
-
-        // OPTION B:
-        // Provider must be manually online AND
-        // wallet balance must meet the minimum requirement.
-        //
-        // Wallet eligibility does NOT change isActive.
+        // 6. PROVIDER ELIGIBILITY FILTER
+        // No OTP requirement.
+        // No customer wallet requirement.
+        // Provider must be approved and online.
 
         const providerFilter = {
-            isPhoneVerified: true,
-            verificationStatus: "approved",
-            documentStatus: "approved",
-            isVerified: true,
-            isActive: true,
-            adminAccessStatus: "allowed",
-            isBlocked: false,
+  verificationStatus: "approved",
+  documentStatus: "approved",
+  isVerified: true,
+  isActive: true,
+  adminAccessStatus: "allowed",
+  isBlocked: { $ne: true },
+  commissionSuspended: { $ne: true }
+};
 
-            walletBalance: {
-                $gte: minimumWalletBalance
-            }
-        };
-
-
-        // 8. VEHICLE TYPE FILTER
-
+        // 7. OPTIONAL VEHICLE TYPE FILTER
         if (safeVehicleType) {
             providerFilter.vehicleTypes = {
                 $regex: escapeRegex(safeVehicleType),
@@ -245,9 +189,7 @@ const searchNearbyProviders = async (req, res) => {
             };
         }
 
-
-        // 9. AVAILABLE SERVICE FILTER
-
+        // 8. AVAILABLE SERVICE FILTER
         const serviceMatch = {
             isAvailable: true
         };
@@ -259,43 +201,29 @@ const searchNearbyProviders = async (req, res) => {
             };
         }
 
-
-        // 10. AGGREGATION PIPELINE
-
+        // 9. AGGREGATION PIPELINE
         const pipeline = [
-
-            // Find providers within selected distance
-
             {
                 $geoNear: {
                     near: {
                         type: "Point",
                         coordinates: [lng, lat]
                     },
-
                     key: "location",
-
                     distanceField: "distanceMeters",
-
                     maxDistance: distance * 1000,
-
                     spherical: true,
-
                     query: providerFilter
                 }
             },
 
-
-            // Get provider's available services
-
+            // Get available services belonging to each provider
             {
                 $lookup: {
                     from: "services",
-
                     let: {
                         providerId: "$_id"
                     },
-
                     pipeline: [
                         {
                             $match: {
@@ -305,11 +233,9 @@ const searchNearbyProviders = async (req, res) => {
                                         "$$providerId"
                                     ]
                                 },
-
                                 ...serviceMatch
                             }
                         },
-
                         {
                             $project: {
                                 serviceName: 1,
@@ -322,14 +248,11 @@ const searchNearbyProviders = async (req, res) => {
                             }
                         }
                     ],
-
                     as: "services"
                 }
             },
 
-
-            // Exclude providers without available services
-
+            // Only providers with available services
             {
                 $match: {
                     "services.0": {
@@ -338,25 +261,19 @@ const searchNearbyProviders = async (req, res) => {
                 }
             },
 
-
-            // Customer-safe provider fields
-
+            // Return customer-safe provider information
             {
                 $project: {
                     name: 1,
                     businessName: 1,
                     businessAddress: 1,
                     businessDescription: 1,
-
                     location: 1,
                     vehicleTypes: 1,
-
                     profileImage: 1,
                     garageImages: 1,
-
                     averageRating: 1,
                     totalReviews: 1,
-
                     services: 1,
 
                     distanceKm: {
@@ -374,9 +291,7 @@ const searchNearbyProviders = async (req, res) => {
             }
         ];
 
-
-        // 11. SORTING
-
+        // 10. SORTING
         if (sort === "nearest") {
             pipeline.push({
                 $sort: {
@@ -384,7 +299,6 @@ const searchNearbyProviders = async (req, res) => {
                     _id: 1
                 }
             });
-
         } else if (sort === "topRated") {
             pipeline.push({
                 $sort: {
@@ -394,7 +308,6 @@ const searchNearbyProviders = async (req, res) => {
                     _id: 1
                 }
             });
-
         } else if (sort === "az") {
             pipeline.push({
                 $sort: {
@@ -404,22 +317,17 @@ const searchNearbyProviders = async (req, res) => {
             });
         }
 
-
-        // 12. PAGINATION AND TOTAL COUNT
-
+        // 11. PAGINATION AND TOTAL COUNT
         pipeline.push({
             $facet: {
-
                 providers: [
                     {
                         $skip: (pageNumber - 1) * pageSize
                     },
-
                     {
                         $limit: pageSize
                     }
                 ],
-
                 metadata: [
                     {
                         $count: "total"
@@ -428,21 +336,15 @@ const searchNearbyProviders = async (req, res) => {
             }
         });
 
-
-        // 13. EXECUTE QUERY
-
+        // 12. EXECUTE QUERY
         const result = await Provider.aggregate(pipeline);
 
         const providers = result[0]?.providers || [];
-
         const total = result[0]?.metadata[0]?.total || 0;
 
-
-        // 14. RESPONSE
-
+        // 13. RESPONSE
         return res.status(200).json({
             success: true,
-
             message: "Nearby providers retrieved successfully.",
 
             filters: {
@@ -450,10 +352,6 @@ const searchNearbyProviders = async (req, res) => {
                 sort,
                 vehicleType: safeVehicleType,
                 serviceCategory: safeServiceCategory
-            },
-
-            walletRequirement: {
-                minimumBalance: minimumWalletBalance
             },
 
             pagination: {
@@ -479,9 +377,7 @@ const searchNearbyProviders = async (req, res) => {
     }
 };
 
-
 // EXPORT CONTROLLER
-
 module.exports = {
     searchNearbyProviders
 };

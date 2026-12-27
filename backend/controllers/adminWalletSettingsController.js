@@ -1,7 +1,7 @@
 
 const SystemSetting = require("../models/SystemSetting");
 
-// Get wallet, provider report and commission settings
+// Get wallet, provider report, commission and travel fee settings
 const getWalletSettings = async (req, res) => {
     try {
         const settings = await SystemSetting.findOne({
@@ -26,6 +26,11 @@ const getWalletSettings = async (req, res) => {
                     settings.autoSuspendForOverdueCommission,
                 minimumWalletBalance: settings.minimumWalletBalance,
                 providerReportThreshold: settings.providerReportThreshold,
+
+                // Travel fee settings
+                travelFeePerKm: settings.travelFeePerKm,
+                minimumTravelFee: settings.minimumTravelFee,
+
                 updatedAt: settings.updatedAt
             }
         });
@@ -39,7 +44,8 @@ const getWalletSettings = async (req, res) => {
     }
 };
 
-// Update wallet, provider report and commission settings
+
+// Update wallet, provider report, commission and travel fee settings
 const updateWalletSettings = async (req, res) => {
     try {
         const {
@@ -48,7 +54,9 @@ const updateWalletSettings = async (req, res) => {
             commissionPaymentDeadlineDays,
             autoSuspendForOverdueCommission,
             minimumWalletBalance,
-            providerReportThreshold
+            providerReportThreshold,
+            travelFeePerKm,
+            minimumTravelFee
         } = req.body;
 
         const updates = {};
@@ -146,6 +154,42 @@ const updateWalletSettings = async (req, res) => {
             updates.providerReportThreshold = threshold;
         }
 
+        // Travel fee per kilometre
+        if (travelFeePerKm !== undefined) {
+            const rate = Number(travelFeePerKm);
+
+            if (
+                !Number.isFinite(rate) ||
+                rate < 0 ||
+                rate > 1000000
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Travel fee per km must be between 0 and 1,000,000."
+                });
+            }
+
+            updates.travelFeePerKm = rate;
+        }
+
+        // Minimum travel fee
+        if (minimumTravelFee !== undefined) {
+            const minimum = Number(minimumTravelFee);
+
+            if (
+                !Number.isFinite(minimum) ||
+                minimum < 0 ||
+                minimum > 10000000
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Minimum travel fee must be between 0 and 10,000,000."
+                });
+            }
+
+            updates.minimumTravelFee = minimum;
+        }
+
         if (Object.keys(updates).length === 0) {
             return res.status(400).json({
                 success: false,
@@ -178,6 +222,11 @@ const updateWalletSettings = async (req, res) => {
                     settings.autoSuspendForOverdueCommission,
                 minimumWalletBalance: settings.minimumWalletBalance,
                 providerReportThreshold: settings.providerReportThreshold,
+
+                // Travel fee settings
+                travelFeePerKm: settings.travelFeePerKm,
+                minimumTravelFee: settings.minimumTravelFee,
+
                 updatedAt: settings.updatedAt
             }
         });
