@@ -6,26 +6,29 @@ const reviewSchema = new mongoose.Schema(
         booking: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Booking",
-            required: true
-            
+            required: true,
+            immutable: true
         },
 
         provider: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Provider",
-            required: true
+            required: true,
+            immutable: true
         },
 
         customerPhone: {
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 20
         },
 
         customerName: {
             type: String,
             required: true,
-            trim: true
+            trim: true,
+            maxlength: 100
         },
 
         rating: {
