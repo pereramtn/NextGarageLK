@@ -1,0 +1,1024 @@
+
+/* =========================================
+   PROVIDER COMMISSION PAYMENTS
+   NextGarageLK Theme
+========================================= */
+
+.provider-commission-page {
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  color: #292524;
+}
+
+/* =========================================
+   PAGE HEADER
+========================================= */
+
+.commission-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 30px;
+  background: #010038;
+  border-radius: 18px;
+  color: #FFFFFF;
+  margin-bottom: 28px;
+}
+
+.commission-eyebrow {
+  display: block;
+  color: #A3E635;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  margin-bottom: 10px;
+}
+
+.commission-page-header h1 {
+  font-size: 27px;
+  font-weight: 750;
+  margin: 0 0 8px;
+}
+
+.commission-page-header p {
+  color: #E2E8F0;
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.commission-refresh-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 11px 17px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  transition: 0.2s ease;
+  white-space: nowrap;
+}
+
+.commission-refresh-btn:hover {
+  background: #A3E635;
+  color: #010038;
+}
+
+.commission-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* =========================================
+   SPINNER
+========================================= */
+
+.commission-spin {
+  animation: commissionSpin 0.8s linear infinite;
+}
+
+@keyframes commissionSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================
+   ALERT MESSAGES
+========================================= */
+
+.commission-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 17px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.commission-alert.error {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+
+.commission-alert.success {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #15803D;
+}
+
+/* =========================================
+   SUMMARY CARDS
+========================================= */
+
+.commission-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 17px;
+  margin-bottom: 30px;
+}
+
+.commission-summary-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-height: 115px;
+  padding: 20px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  min-width: 0;
+}
+
+.commission-summary-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgba(1, 0, 56, 0.07);
+}
+
+.commission-summary-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+.commission-total .commission-summary-icon {
+  background: #EEF0FF;
+  color: #010038;
+}
+
+.commission-paid .commission-summary-icon {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.commission-outstanding .commission-summary-icon {
+  background: #ECFCCB;
+  color: #3F6212;
+}
+
+.commission-overdue .commission-summary-icon {
+  background: #FEF3C7;
+  color: #A16207;
+}
+
+.commission-summary-card p {
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 7px;
+}
+
+.commission-summary-card h3 {
+  color: #010038;
+  font-size: 21px;
+  font-weight: 750;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* =========================================
+   INVOICE SECTION
+========================================= */
+
+.commission-invoices-section {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 23px;
+  margin-bottom: 30px;
+  box-shadow: 0 4px 15px rgba(1, 0, 56, 0.035);
+}
+
+.commission-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.commission-section-heading h2 {
+  color: #010038;
+  font-size: 19px;
+  font-weight: 750;
+  margin: 0 0 6px;
+}
+
+.commission-section-heading p {
+  color: #64748B;
+  font-size: 13px;
+  margin: 0;
+}
+
+.commission-invoice-count {
+  padding: 8px 13px;
+  background: #EEF0FF;
+  color: #010038;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* =========================================
+   TABLE
+========================================= */
+
+.commission-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+}
+
+.commission-table {
+  width: 100%;
+  min-width: 1050px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.commission-table thead {
+  background: #010038;
+  color: #FFFFFF;
+}
+
+.commission-table th {
+  padding: 15px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 3px solid #A3E635;
+}
+
+.commission-table td {
+  padding: 15px 14px;
+  font-size: 12px;
+  color: #475569;
+  border-bottom: 1px solid #E2E8F0;
+  white-space: nowrap;
+}
+
+.commission-table tbody tr {
+  transition: background 0.2s ease;
+}
+
+.commission-table tbody tr:hover {
+  background: #F8FAFC;
+}
+
+.commission-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.commission-invoice-number {
+  color: #010038 !important;
+  font-weight: 750;
+}
+
+.commission-paid-value {
+  color: #15803D !important;
+  font-weight: 700;
+}
+
+.commission-outstanding-value {
+  color: #A16207 !important;
+  font-weight: 700;
+}
+
+.commission-period-separator {
+  color: #94A3B8;
+}
+
+/* =========================================
+   STATUS BADGES
+========================================= */
+
+.commission-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.status-unpaid {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.status-payment_submitted,
+.status-pending {
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
+.status-partially_paid {
+  background: #F3E8FF;
+  color: #7E22CE;
+}
+
+.status-paid,
+.status-approved {
+  background: #DCFCE7;
+  color: #166534;
+}
+
+.status-overdue,
+.status-rejected {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+/* =========================================
+   VIEW BUTTON
+========================================= */
+
+.commission-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid #010038;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #010038;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.commission-view-btn:hover {
+  background: #010038;
+  color: #FFFFFF;
+}
+
+/* =========================================
+   LOADING AND EMPTY STATES
+========================================= */
+
+.commission-loading {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  color: #64748B;
+  font-size: 13px;
+}
+
+.commission-loading svg {
+  color: #010038;
+}
+
+.commission-empty {
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 25px;
+  color: #94A3B8;
+}
+
+.commission-empty h3 {
+  color: #010038;
+  font-size: 17px;
+  margin: 14px 0 7px;
+}
+
+.commission-empty p {
+  color: #64748B;
+  font-size: 13px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+/* =========================================
+   INVOICE DETAILS MODAL
+========================================= */
+
+.commission-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(1, 0, 56, 0.62);
+  backdrop-filter: blur(4px);
+  overflow-y: auto;
+}
+
+.commission-modal {
+  width: 100%;
+  max-width: 760px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  animation: commissionModalIn 0.2s ease;
+}
+
+@keyframes commissionModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.commission-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 22px 25px;
+  background: #010038;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.commission-modal-header span {
+  display: block;
+  color: #A3E635;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+
+.commission-modal-header h2 {
+  color: #FFFFFF;
+  font-size: 20px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.commission-modal-close {
+  width: 37px;
+  height: 37px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: 0.2s ease;
+}
+
+.commission-modal-close:hover {
+  background: #A3E635;
+  color: #010038;
+}
+
+.commission-modal-content {
+  padding: 24px;
+  overflow-y: auto;
+}
+
+/* =========================================
+   INVOICE DETAIL CARDS
+========================================= */
+
+.commission-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.commission-detail-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 11px;
+}
+
+.commission-detail-grid span {
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.commission-detail-grid strong {
+  color: #010038;
+  font-size: 17px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.commission-detail-grid .commission-detail-outstanding {
+  color: #A16207;
+}
+
+.commission-invoice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  margin: 18px 0 24px;
+  padding: 14px 16px;
+  background: #EEF0FF;
+  border-radius: 10px;
+}
+
+.commission-invoice-meta p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #010038;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* =========================================
+   PAYMENT HISTORY
+========================================= */
+
+.commission-history-section {
+  margin-bottom: 25px;
+}
+
+.commission-history-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #010038;
+  font-size: 16px;
+  margin: 0 0 14px;
+}
+
+.commission-payment-history {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #E2E8F0;
+  border-radius: 11px;
+  overflow: hidden;
+}
+
+.commission-payment-history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.commission-payment-history-row:last-child {
+  border-bottom: none;
+}
+
+.commission-payment-history-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.commission-payment-history-row strong {
+  color: #010038;
+  font-size: 14px;
+}
+
+.commission-payment-history-row span:not(.commission-status) {
+  color: #64748B;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.commission-no-history {
+  padding: 17px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  color: #64748B;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* =========================================
+   PAYMENT FORM
+========================================= */
+
+.commission-payment-form {
+  padding: 22px;
+  background: linear-gradient(135deg, #FFFFFF 0%, #F1FAD9 100%);
+  border: 1px solid #D9E9B7;
+  border-radius: 14px;
+}
+
+.commission-form-heading {
+  margin-bottom: 18px;
+}
+
+.commission-form-heading h3 {
+  color: #010038;
+  font-size: 17px;
+  font-weight: 750;
+  margin: 0 0 7px;
+}
+
+.commission-form-heading p {
+  color: #64748B;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.commission-payment-amount-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #FFFFFF;
+  border: 1px solid #D9E9B7;
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+
+.commission-payment-amount-info span {
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.commission-payment-amount-info strong {
+  color: #010038;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.commission-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 17px;
+}
+
+.commission-form-group > label {
+  color: #010038;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.commission-form-group input:not([type="file"]),
+.commission-form-group select {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid #CBD5E1;
+  border-radius: 9px;
+  outline: none;
+  background: #FFFFFF;
+  color: #292524;
+  font-family: inherit;
+  font-size: 13px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.commission-form-group input:focus,
+.commission-form-group select:focus {
+  border-color: #010038;
+  box-shadow: 0 0 0 3px rgba(1, 0, 56, 0.08);
+}
+
+.commission-form-group input::placeholder {
+  color: #94A3B8;
+}
+
+/* =========================================
+   FILE UPLOAD
+========================================= */
+
+.commission-upload-box {
+  min-height: 125px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px;
+  background: #FFFFFF;
+  border: 2px dashed #A3B96C;
+  border-radius: 11px;
+  color: #010038;
+  text-align: center;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.commission-upload-box:hover {
+  border-color: #010038;
+  background: #F8FAFC;
+}
+
+.commission-upload-box span {
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.commission-upload-box small {
+  color: #64748B;
+  font-size: 11px;
+}
+
+.commission-upload-box input[type="file"] {
+  display: none;
+}
+
+/* =========================================
+   SUBMIT BUTTON
+========================================= */
+
+.commission-submit-btn {
+  width: 100%;
+  min-height: 47px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 10px;
+  background: #010038;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.commission-submit-btn:hover {
+  background: #25236A;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(1, 0, 56, 0.15);
+}
+
+.commission-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* =========================================
+   PENDING NOTICE
+========================================= */
+
+.commission-pending-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 15px;
+  border: 1px solid #FDE68A;
+  border-radius: 10px;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.commission-pending-notice svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+
+@media (max-width: 1100px) {
+  .commission-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .commission-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 23px 19px;
+  }
+
+  .commission-page-header h1 {
+    font-size: 22px;
+  }
+
+  .commission-invoices-section {
+    padding: 16px;
+  }
+
+  .commission-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .commission-modal-overlay {
+    align-items: flex-start;
+    padding: 10px;
+  }
+
+  .commission-modal {
+    max-height: 96vh;
+    margin: auto 0;
+  }
+
+  .commission-modal-header {
+    padding: 18px;
+  }
+
+  .commission-modal-content {
+    padding: 17px;
+  }
+}
+
+@media (max-width: 500px) {
+  .commission-summary-grid {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+
+  .commission-summary-card {
+    min-height: 95px;
+    padding: 16px;
+  }
+
+  .commission-summary-card h3 {
+    font-size: 20px;
+  }
+
+  .commission-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .commission-invoice-meta {
+    flex-direction: column;
+  }
+
+  .commission-payment-form {
+    padding: 16px;
+  }
+
+  .commission-payment-history-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .commission-payment-amount-info {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* =========================================
+   SERVICE COMMISSION ADDITIONS
+========================================= */
+
+.commission-service-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  color: #64748B;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.commission-service-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.commission-table td .commission-view-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.commission-table td .commission-status {
+  max-width: 140px;
+}
+
+.status-unbilled {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.status-invoiced {
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
+.status-unpaid {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.commission-form-heading h3 svg {
+  color: #010038;
+}
+
+.commission-submit-btn svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 700px) {
+  .commission-service-note {
+    font-size: 11px;
+  }
+}
+
+
+.commission-action-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.commission-service-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.commission-service-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.commission-form-group {
+  margin-bottom: 16px;
+}
+
+.commission-form-group input,
+.commission-form-group select {
+  width: 100%;
+}
+
+.commission-status.status-pending {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.commission-status.status-partially_paid {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+@media (max-width: 768px) {
+  .commission-action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .commission-action-buttons button {
+    width: 100%;
+    justify-content: center;
+  }
+}
